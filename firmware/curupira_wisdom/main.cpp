@@ -1,0 +1,229 @@
+#include <Arduino.h>
+#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+Adafruit_SSD1306 visor(128,32,&Wire,-1);
+bool visorOk=false, confirmou=false;
+uint32_t ultimaTela=0;
+#include <WiFi.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+#include <Preferences.h>
+#include <Adafruit_APDS9960.h>
+#include <Adafruit_HTU21DF.h>
+#include <time.h>
+#include <sys/time.h>
+#include <esp_system.h>
+#if __has_include("../curupira_med/config.local.h")
+#include "../curupira_med/config.local.h"
+#else
+#include "../curupira_med/config.local.example.h"
+#endif
+// RoboCore: entrega/wisdom-pinagem.png. Sem ligacoes externas.
+constexpr int SDA_PIN=21,SCL_PIN=22,RED_PIN=19,GREEN_PIN=23,BLUE_PIN=18,POT_PIN=39;
+// Ajustavel apos o teste visual: i alterna a polaridade e salva em NVS.
+bool rgbInverted=false;
+constexpr uint8_t NEAR_LEVEL=100,FAR_LEVEL=60;
+WiFiClient wifi; PubSubClient mqtt(wifi); Preferences prefs;
+Adafruit_APDS9960 apds; Adafruit_HTU21DF htu;
+bool apdsOk=false,htuOk=false,armed=false,active=false,late=false,ackShown=false;
+bool enabled=true,thermalAlert=false;
+uint8_t proximity=0;uint16_t lightRaw=0;int brightness=80;
+float temperature=NAN,humidity=NAN,temperatureMax=NAN;
+String label="Medicamento de exemplo",scheduleTime="",bootId,occurrence,lastCommand;
+int revision=0,graceSeconds=30,lastDay=0;
+unsigned long started=0,ackAt=0,nearAt=0,farAt=0,highAt=0,lastSensor=0,lastClimate=0,lastStatus=0,lastMqtt=0,lastPublish=0,sequence=0;
+String queueBody[16],queueId[16];int head=0,count=0,dropped=0;
+bool synced(){return time(nullptr)>1700000000;}
+String newId(){return bootId+"-"+String(++sequence);}
+void event(const char* type,const String& occurrenceId,const char* source="wisdom_sensor"){
+ JsonDocument d;String id=newId();d["version"]=2;d["id"]=id;d["deviceId"]="box-01";d["occurrenceId"]=occurrenceId.length()?occurrenceId:id;d["type"]=type;d["slot"]=1;d["label"]=label;if(String(type)=="patient_confirmed")d["quantityTaken"]=1;d["simulated"]=false;d["source"]=source;d["at"]=synced()?(int64_t)time(nullptr)*1000:0;
+ String body;serializeJson(d,body);Serial.println(body);
+ if(count==16){dropped++;Serial.println("Fila cheia: evento apenas no serial.");return;}
+ int pos=(head+count)%16;queueBody[pos]=body;queueId[pos]=id;count++;
+}
+void startReminder(){if(!enabled||active)return;active=true;late=false;ackShown=false;started=millis();occurrence=newId();event("started",occurrence,"wisdom_reminder");}
+bool applyConfig(const String& json,bool persist){
+ JsonDocument d;if(deserializeJson(d,json))return false;
+ int rev=d["revision"]|0,g=d["graceSeconds"]|0;
+ if(rev<1||rev<revision||g<10||g>3600||!d["schedules"].is<JsonArray>()||d["schedules"].size()>1)return false;
+ float maxT=NAN;if(!d["temperatureMax"].isNull()){if(!d["temperatureMax"].is<float>())return false;maxT=d["temperatureMax"].as<float>();if(!isfinite(maxT)||maxT<0||maxT>60)return false;}
+ for(JsonObject s:d["schedules"].as<JsonArray>()){
+  String t=s["time"]|"",name=s["label"]|"";
+  if((s["slot"]|0)!=1||name.length()==0||name.length()>60||t.length()!=5||t[2]!=':'||!isDigit(t[0])||!isDigit(t[1])||!isDigit(t[3])||!isDigit(t[4])||t.substring(0,2).toInt()>23||t.substring(3).toInt()>59||!s["enabled"].is<bool>())return false;
+ }
+ enabled=false;scheduleTime="";
+ for(JsonObject s:d["schedules"].as<JsonArray>()){label=s["label"].as<String>();scheduleTime=s["time"].as<String>();enabled=s["enabled"].as<bool>();}
+ revision=rev;graceSeconds=g;temperatureMax=maxT;highAt=0;thermalAlert=false;
+ if(persist)prefs.putString("config",json);return true;
+}
+void receive(char* topic,byte* bytes,unsigned int length){
+ String t=topic,p;for(unsigned i=0;i<length;i++)p+=(char)bytes[i];
+ if(t.endsWith("/ack")){if(count&&p==queueId[head]){queueBody[head]="";queueId[head]="";head=(head+1)%16;count--;lastPublish=millis()-2000;}return;}
+ if(t.endsWith("/config")){Serial.println(applyConfig(p,true)?"CONFIGURACAO APLICADA":"CONFIGURACAO REJEITADA: use apenas slot 1");return;}
+ if(t.endsWith("/command")){JsonDocument d;if(deserializeJson(d,p))return;String id=d["id"]|"";if(id.length()&&id!=lastCommand&&d["type"]=="demo_start"&&(d["slot"]|0)==1){lastCommand=id;startReminder();}}
+}
+void rgb(uint8_t r,uint8_t g,uint8_t b){uint8_t values[3]={r,g,b};for(int i=0;i<3;i++){int duty=(int)values[i]*brightness/255;ledcWrite(i,rgbInverted?255-duty:duty);}}
+void interaction(){event("access",active?occurrence:newId());active=false;late=false;ackShown=true;ackAt=millis();}
+void setup(){
+ Serial.begin(115200);delay(300);bootId="wisdom-"+String(esp_random(),HEX);prefs.begin("curupira1",false);rgbInverted=prefs.getBool("rgbInvert",false);
+ String saved=prefs.getString("config","");if(saved.length())applyConfig(saved,false);lastDay=prefs.getInt("lastDay",0);
+ for(int i=0;i<3;i++)ledcSetup(i,5000,8);ledcAttachPin(RED_PIN,0);ledcAttachPin(GREEN_PIN,1);ledcAttachPin(BLUE_PIN,2);rgb(0,0,0);
+ analogReadResolution(12);analogSetPinAttenuation(POT_PIN,ADC_11db);Wire.begin(SDA_PIN,SCL_PIN);Wire.setTimeOut(100);
+ pinMode(27, INPUT_PULLUP);
+ for(uint8_t addr: {0x3c,0x3d}){
+   Wire.beginTransmission(addr);
+   if(Wire.endTransmission()==0){visorOk=visor.begin(SSD1306_SWITCHCAPVCC,addr,false,false);break;}
+ }
+ apdsOk=apds.begin();if(apdsOk){apds.enableProximity(true);apds.enableColor(true);apds.enableGesture(true);}
+ htuOk=htu.begin(&Wire);
+ Serial.printf("Curupira Med - Wisdom - 1 medicamento\nAPDS9960: %s | HTU21D: %s\n",apdsOk?"OK":"FALHA",htuOk?"OK":"FALHA");
+ Serial.println("Gesto: abertura. Botao D27: confirmacao. Prazo: 20 segundos.");
+ Serial.println("Azul: pronto ou aguardando. Vermelho: confirmacao atrasada.");
+ if(String(CURUPIRA_WIFI_SSID)!="SUA_REDE"){WiFi.mode(WIFI_STA);WiFi.setAutoReconnect(true);WiFi.begin(CURUPIRA_WIFI_SSID,CURUPIRA_WIFI_PASSWORD);configTime(-10800,0,"pool.ntp.org","time.google.com");}
+ else Serial.println("Wi-Fi nao configurado: demonstracao local pelo serial disponivel.");
+ mqtt.setServer(CURUPIRA_MQTT_HOST,CURUPIRA_MQTT_PORT);mqtt.setBufferSize(2048);mqtt.setSocketTimeout(1);mqtt.setCallback(receive);
+}
+bool waiting=false, buttonStable=true, buttonRaw=true;
+unsigned long openedAt=0, buttonChanged=0;
+String clockInput;
+bool estoqueBaixo=false;
+String pacienteVisor;
+String nomeVisor="Curupira Med";
+int saldoVisor=-1;
+uint32_t doseState=0;
+uint32_t dayKey=0;
+int dailyCount=0, remindedMask=0;
+bool routineDue=false;
+unsigned long limitAt=0;
+uint8_t dailyLimit=2;
+int firstMinute=360;
+bool saveDay(int count,int mask){
+ uint32_t value=dayKey*16+count*4+mask;
+ if(prefs.putUInt("routineDay",value)!=sizeof(value))return false;
+ doseState=value;dailyCount=count;remindedMask=mask;return true;
+}
+void updateDay(){
+ if(!synced())return;
+ time_t stamp=time(nullptr)-10800;
+ struct tm local;gmtime_r(&stamp,&local);
+ uint32_t key=(local.tm_year+1900)*10000+(local.tm_mon+1)*100+local.tm_mday;
+ if(!dayKey)doseState=prefs.getUInt("routineDay",0);
+ if(key!=dayKey){
+   if(key<doseState/16){dayKey=0;return;}
+   dayKey=key;dailyCount=0;remindedMask=0;routineDue=false;
+   if(key==doseState/16){dailyCount=(doseState%16)/4;remindedMask=doseState%4;}
+   else {waiting=false;late=false;active=false;}
+ }
+ int minutes=local.tm_hour*60+local.tm_min;
+ for(int i=dailyCount;i<dailyLimit;i++){
+   if(minutes!=(i==0?firstMinute:1080)||(remindedMask&(1<<i)))continue;
+   if(saveDay(dailyCount,remindedMask|(1<<i))){
+     routineDue=true;event("scheduled_reminder",newId(),"wisdom_schedule");
+   }
+ }
+}
+void handleBox(unsigned long now){
+ if(apdsOk && apds.gestureValid() && apds.readGesture() && !waiting){
+   if(!dayKey || dailyCount>=dailyLimit){limitAt=millis();event(dayKey?"daily_limit":"clock_pending",newId(),"wisdom_schedule");return;}
+   confirmou=false; waiting=true; active=true; late=false; openedAt=now; occurrence=newId();
+   event("box_open",occurrence,"wisdom_gesture");
+ }
+ bool raw=digitalRead(27);
+ if(raw!=buttonRaw){buttonRaw=raw;buttonChanged=now;}
+ if(raw!=buttonStable && millis()-buttonChanged>=40){
+   buttonStable=raw;
+   if(!raw && waiting){if(!dayKey || dailyCount>=dailyLimit || !saveDay(dailyCount+1,remindedMask)){waiting=false;active=false;late=false;limitAt=millis();return;}routineDue=false;confirmou=true;ackAt=millis();if(saldoVisor>0)saldoVisor--;event("patient_confirmed",occurrence,"wisdom_button");waiting=false;active=false;late=false;}
+ }
+ if(waiting && !late && millis()-openedAt>=20000UL){
+   late=true; event("late",occurrence,"wisdom_confirmation_timeout");
+ }
+}
+void loop(){
+ unsigned long now=millis();
+ if(WiFi.status()==WL_CONNECTED&&!mqtt.connected()&&now-lastMqtt>=5000){lastMqtt=now;if(mqtt.connect(bootId.c_str())){mqtt.subscribe("curupira/box-01/config",1);mqtt.subscribe("curupira/box-01/command",1);mqtt.subscribe("curupira/box-01/ack",1);Serial.println("MQTT conectado");}}
+ mqtt.loop();
+ if(now-lastSensor>=50){lastSensor=now;brightness=map(analogRead(POT_PIN),0,4095,20,255);
+  if(apdsOk){proximity=apds.readProximity();if(apds.colorDataReady()){uint16_t r,g,b;apds.getColorData(&r,&g,&b,&lightRaw);}}
+ }
+ updateDay();
+ handleBox(now);
+ if(confirmou && millis()-ackAt>=5000)confirmou=false;
+ if(visorOk && now-ultimaTela>=250){
+   ultimaTela=now;
+   visor.clearDisplay();visor.setTextSize(1);visor.setTextColor(SSD1306_WHITE);visor.setCursor(0,0);
+   String faixa=nomeVisor;
+   if(faixa.length()>21){faixa+="   ";unsigned i=(now/400)%faixa.length();faixa=(faixa+faixa).substring(i,i+21);}
+   visor.println(faixa);
+   if(late){visor.cp437(true);visor.setTextSize(2);visor.print("ATEN");visor.write(128);visor.print("A");visor.print("O");visor.drawPixel(62,0,SSD1306_WHITE);visor.drawPixel(63,0,SSD1306_WHITE);visor.println();visor.setTextSize(1);}
+   if(waiting){
+     if(!late)visor.println("Caixa aberta");
+     visor.println(late?"Prazo esgotado":"Pressione o botao");
+     if(!late)visor.printf("Restam %lu s",(20000UL-min(20000UL,millis()-openedAt)+999)/1000);
+   }else if(confirmou){
+     visor.println("Tomada informada");
+     visor.println("Quantidade: 1 unidade");
+     if(saldoVisor>=0)visor.printf("Estoque: %d un.\n",saldoVisor);
+   }else{
+     String hello=pacienteVisor.length()?String("Oi, ")+pacienteVisor+"!":"Ola, tudo bem?";
+     if(hello.length()>21){hello+="   ";unsigned i=(now/400)%hello.length();hello=(hello+hello).substring(i,i+21);}
+     visor.println(hello);
+     if(synced()){
+       time_t local=time(nullptr)-10800; struct tm brasilia; gmtime_r(&local,&brasilia);
+       char hora[24]; strftime(hora,sizeof(hora),"%d/%m/%Y %H:%M:%S",&brasilia);visor.println(hora);
+     }else visor.println("Sincronizando hora");
+     if(!dayKey)visor.println("Aguardando relogio");
+     else if(limitAt && now-limitAt<5000)visor.println("Limite diario");
+     else if(routineDue)visor.println("Lembrete: abra caixa");
+     else if(estoqueBaixo)visor.println("Comprar remedio");
+     else visor.printf("%d/%d  %s",dailyCount,dailyLimit,dailyCount>=dailyLimit?"Concluido":"ABRA A CAIXA");
+   }
+   visor.display();
+ }
+ if(now-lastClimate>=3000){lastClimate=now;if(htuOk){float t=htu.readTemperature(),h=htu.readHumidity();temperature=(isfinite(t)&&t>=-40&&t<=125)?t:NAN;humidity=(isfinite(h)&&h>=0&&h<=100)?h:NAN;}
+  if(isfinite(temperature)&&isfinite(temperatureMax)&&temperature>temperatureMax){if(!highAt)highAt=now;if(!thermalAlert&&now-highAt>=60000){thermalAlert=true;event("temperature_high","","wisdom_htu21d");}}
+  else {highAt=0;if(thermalAlert&&isfinite(temperature)&&(isnan(temperatureMax)||temperature<=temperatureMax-1)){thermalAlert=false;event("temperature_normal","","wisdom_htu21d");}}
+ }
+ if(synced()&&enabled&&scheduleTime.length()){time_t stamp=time(nullptr);struct tm tmNow;localtime_r(&stamp,&tmNow);int day=(tmNow.tm_year+1900)*10000+(tmNow.tm_mon+1)*100+tmNow.tm_mday;char hm[6];snprintf(hm,sizeof(hm),"%02d:%02d",tmNow.tm_hour,tmNow.tm_min);if(scheduleTime==hm&&lastDay!=day){lastDay=day;prefs.putInt("lastDay",day);startReminder();}}
+ if(late)rgb(255,0,0);else if(routineDue&&!waiting)rgb(0,0,(now/450)%2?255:0);else rgb(0,0,255);
+ while(Serial.available()){
+   char ch=Serial.read();
+   if(ch==10){
+     if(clockInput.startsWith("PATIENT "))pacienteVisor=clockInput.substring(8);
+     if(clockInput.startsWith("NAME ") && clockInput.length()>5){nomeVisor=clockInput.substring(5);label=nomeVisor;}
+     if(clockInput.startsWith("BAL "))saldoVisor=clockInput.substring(4).toInt();
+     if(clockInput.startsWith("FIRST "))firstMinute=clockInput.substring(6).toInt();
+     if(dayKey && synced() && clockInput==String("RESET_DEMO_COUNT ")+String(dayKey)){
+       if(saveDay(0,remindedMask)){waiting=false;active=false;late=false;confirmou=false;limitAt=0;routineDue=false;Serial.println("RESET_DEMO_OK");}
+     }
+     if(clockInput=="FREQ 1")dailyLimit=1;
+     if(clockInput=="FREQ 2")dailyLimit=2;
+     if(clockInput=="STOCK LOW")estoqueBaixo=true;
+     if(clockInput=="STOCK OK")estoqueBaixo=false;
+     if(clockInput.startsWith("TIME ") && clockInput.length()==15){
+       long seconds=clockInput.substring(5).toInt();
+       if(seconds>1700000000){timeval tv={seconds,0};settimeofday(&tv,nullptr);Serial.println("Relogio USB sincronizado");}
+     }
+     clockInput="";
+   }else if(ch!=13 && clockInput.length()<90)clockInput+=ch;
+ }
+ if(mqtt.connected()&&count&&now-lastPublish>=2000){lastPublish=now;mqtt.publish("curupira/box-01/event",queueBody[head].c_str());}
+ if(now-lastStatus>=5000){lastStatus=now;JsonDocument d;d["deviceId"]="box-01";d["profile"]="wisdom_single";d["visorOk"]=visorOk;d["nomeVisor"]=nomeVisor;d["pacienteVisor"]=pacienteVisor;d["saldoVisor"]=saldoVisor;d["dailyCount"]=dailyCount;d["dailyLimit"]=dailyLimit;d["clockSynced"]=synced();d["configRevision"]=revision;d["queueDropped"]=dropped;d["temperatureSimulated"]=false;d["apdsOk"]=apdsOk;d["htuOk"]=htuOk;d["proximity"]=proximity;d["lightRaw"]=lightRaw;d["brightness"]=brightness;d["rgbInverted"]=rgbInverted;d["reminderActive"]=active;d["late"]=late;
+  if(isfinite(temperature))d["temperatureC"]=temperature;else d["temperatureC"]=nullptr;if(isfinite(humidity))d["humidityPct"]=humidity;else d["humidityPct"]=nullptr;
+  String payload;serializeJson(d,payload);Serial.println(payload);if(mqtt.connected())mqtt.publish("curupira/box-01/status",payload.c_str());
+ }
+ delay(5);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+

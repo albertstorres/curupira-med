@@ -1,0 +1,10 @@
+node_modules/
+.sites-runtime/
+data/
+.env
+*.zip
+qa/
+.pio/
+.vscode/
+**/config.local.h
+tools/get-platformio.py
