@@ -5,7 +5,6 @@ Adafruit_SSD1306 visor(128,32,&Wire,-1);
 bool visorOk=false, confirmou=false;
 uint32_t ultimaTela=0;
 #include <WiFi.h>
-#include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <Adafruit_APDS9960.h>
@@ -23,16 +22,16 @@ constexpr int SDA_PIN=21,SCL_PIN=22,RED_PIN=19,GREEN_PIN=23,BLUE_PIN=18,POT_PIN=
 // Ajustavel apos o teste visual: i alterna a polaridade e salva em NVS.
 bool rgbInverted=false;
 constexpr uint8_t NEAR_LEVEL=22,FAR_LEVEL=15;
-WiFiClient wifi; PubSubClient mqtt(wifi); Preferences prefs;
+Preferences prefs;
 Adafruit_APDS9960 apds; Adafruit_HTU21DF htu;
 bool apdsOk=false,htuOk=false,armed=false,active=false,late=false,ackShown=false;
 bool enabled=true,thermalAlert=false;
 uint8_t proximity=0,proximityPeak=0;uint16_t lightRaw=0;int brightness=80;
 float temperature=NAN,humidity=NAN,temperatureMax=NAN;
-String label="Medicamento de exemplo",scheduleTime="",bootId,occurrence,lastCommand;
+String label="Medicamento de exemplo",scheduleTime="",bootId,occurrence;
 int revision=0,graceSeconds=30,lastDay=0;
-unsigned long started=0,ackAt=0,nearAt=0,farAt=0,highAt=0,lastSensor=0,lastClimate=0,lastStatus=0,lastMqtt=0,lastPublish=0,sequence=0;
-String queueBody[16],queueId[16];int head=0,count=0,dropped=0;
+unsigned long started=0,ackAt=0,nearAt=0,farAt=0,highAt=0,lastSensor=0,lastClimate=0,lastStatus=0,sequence=0;
+int dropped=0;
 bool synced(){return time(nullptr)>1700000000;}
 #if CURUPIRA_DIRECT
 #include "firebase_direct.h"
@@ -55,10 +54,8 @@ void event(const char* type,const String& occurrenceId,const char* source="wisdo
  if(!strcmp(type,"light_high")||!strcmp(type,"light_normal"))d["lightRaw"]=lightRaw;
  String body;serializeJson(d,body);Serial.println(body);
  #if CURUPIRA_DIRECT
- putCloud(eventQ,body,false);return;
+ putCloud(eventQ,body,false);
  #endif
- if(count==16){dropped++;Serial.println("Fila cheia: evento apenas no serial.");return;}
- int pos=(head+count)%16;queueBody[pos]=body;queueId[pos]=id;count++;
 }
 void startReminder(){if(!enabled||active)return;active=true;late=false;ackShown=false;started=millis();occurrence=newId();event("started",occurrence,"wisdom_reminder");}
 bool applyConfig(const String& json,bool persist){
@@ -74,12 +71,6 @@ bool applyConfig(const String& json,bool persist){
  for(JsonObject s:d["schedules"].as<JsonArray>()){label=s["label"].as<String>();scheduleTime=s["time"].as<String>();enabled=s["enabled"].as<bool>();}
  revision=rev;graceSeconds=g;temperatureMax=maxT;highAt=0;thermalAlert=false;
  if(persist)prefs.putString("config",json);return true;
-}
-void receive(char* topic,byte* bytes,unsigned int length){
- String t=topic,p;for(unsigned i=0;i<length;i++)p+=(char)bytes[i];
- if(t.endsWith("/ack")){if(count&&p==queueId[head]){queueBody[head]="";queueId[head]="";head=(head+1)%16;count--;lastPublish=millis()-2000;}return;}
- if(t.endsWith("/config")){Serial.println(applyConfig(p,true)?"CONFIGURACAO APLICADA":"CONFIGURACAO REJEITADA: use apenas slot 1");return;}
- if(t.endsWith("/command")){JsonDocument d;if(deserializeJson(d,p))return;String id=d["id"]|"";if(id.length()&&id!=lastCommand&&d["type"]=="demo_start"&&(d["slot"]|0)==1){lastCommand=id;startReminder();}}
 }
 void rgb(uint8_t r,uint8_t g,uint8_t b){uint8_t values[3]={r,g,b};for(int i=0;i<3;i++){int duty=(int)values[i]*brightness/255;ledcWrite(i,rgbInverted?255-duty:duty);}}
 void interaction(){event("access",active?occurrence:newId());active=false;late=false;ackShown=true;ackAt=millis();}
@@ -176,7 +167,6 @@ void setup(){
  eventQ=xQueueCreate(12,sizeof(CloudMessage));statusQ=xQueueCreate(1,sizeof(CloudMessage));profileQ=xQueueCreate(1,sizeof(CloudMessage));
  if(eventQ && statusQ && profileQ)xTaskCreate(firebaseWorker,"firebase",18432,nullptr,1,nullptr);
  #endif
- mqtt.setServer(CURUPIRA_MQTT_HOST,CURUPIRA_MQTT_PORT);mqtt.setBufferSize(2048);mqtt.setSocketTimeout(1);mqtt.setCallback(receive);
 }
 bool waiting=false, buttonStable=true, buttonRaw=true;
 unsigned long openedAt=0, buttonChanged=0;
@@ -352,9 +342,6 @@ void loop(){
      }
    }
  }
- #else
- if(WiFi.status()==WL_CONNECTED&&!mqtt.connected()&&now-lastMqtt>=5000){lastMqtt=now;if(mqtt.connect(bootId.c_str())){mqtt.subscribe("curupira/box-01/config",1);mqtt.subscribe("curupira/box-01/command",1);mqtt.subscribe("curupira/box-01/ack",1);Serial.println("MQTT conectado");}}
- mqtt.loop();
  #endif
  sampleEnvironment(now);sampleLight(now);
  if(now-lastSensor>=15){lastSensor=now;int slider=analogRead(POT_PIN);sliderPercent=map(slider,0,4095,0,100);// Require a deliberate low-to-high movement, including after boot.
@@ -443,7 +430,6 @@ void loop(){
      clockInput="";
    }else if(ch!=13 && clockInput.length()<90)clockInput+=ch;
  }
- if(mqtt.connected()&&count&&now-lastPublish>=2000){lastPublish=now;mqtt.publish("curupira/box-01/event",queueBody[head].c_str());}
  #endif
  if(now-lastStatus>=5000){lastStatus=now;JsonDocument d;d["deviceId"]="box-01";d["profile"]="wisdom_single";d["visorOk"]=visorOk;d["nomeVisor"]=nomeVisor;d["pacienteVisor"]=pacienteVisor;d["saldoVisor"]=saldoVisor;d["dailyCount"]=dailyCount;d["dailyLimit"]=dailyLimit;d["clockSynced"]=synced();d["configRevision"]=revision;d["queueDropped"]=dropped;d["temperatureSimulated"]=false;d["apdsOk"]=apdsOk;d["htuOk"]=htuOk;d["proximity"]=proximity;d["proximityPeak"]=proximityPeak;proximityPeak=0;if(lastLightAt && now-lastLightAt<2000)d["lightRaw"]=lightRaw;else d["lightRaw"]=nullptr;d["brightAlert"]=brightAlert;d["soundRaw"]=soundLevel;d["clapPulses"]=clapPulses;d["clapPeak"]=clapPeak;clapPeak=0;d["sliderPercent"]=sliderPercent;d["emergencyRaised"]=emergencyRaised;d["noiseActive"]=noiseActive;d["movedRecently"]=movedRecently;d["accelOk"]=accelValid;if(accelValid){d["tiltDegrees"]=tiltDegrees;d["tiltAlert"]=tiltAlert;d["ax"]=axes[0];d["ay"]=axes[1];d["az"]=axes[2];}d["stockBars"]=stockBars;if(capacity>0 && saldoVisor>=0)d["stockPercent"]=min(100.0f,100.0f*saldoVisor/capacity);d["capacity"]=capacity;d["lightLimit"]=lightLimit;d["brightness"]=brightness;d["rgbInverted"]=rgbInverted;d["reminderActive"]=active;d["late"]=late;
   if(isfinite(temperature))d["temperatureC"]=temperature;else d["temperatureC"]=nullptr;if(isfinite(humidity))d["humidityPct"]=humidity;else d["humidityPct"]=nullptr;
@@ -457,8 +443,6 @@ void loop(){
   String payload;serializeJson(d,payload);Serial.println(payload);
 #if CURUPIRA_DIRECT
   putCloud(statusQ,payload,true);
-#else
-  if(mqtt.connected())mqtt.publish("curupira/box-01/status",payload.c_str());
 #endif
  }
  delay(5);

@@ -25,10 +25,6 @@ flowchart TB
     T --> R
 ```
 
-Observações:
-
-- O firmware também traz um cliente MQTT (`curupira/box-01/{config,command,ack,event,status}`) que não faz parte do fluxo descrito acima.
-
 ## 2. Componentes
 
 | Componente | Local | Responsabilidade |
