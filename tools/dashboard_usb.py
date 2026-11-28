@@ -201,6 +201,40 @@ def firebase_sync():
             cloud_message = "Dados locais · Firebase indisponível ou acesso recusado"
         time.sleep(5)
 
+import io
+import socket
+import secrets
+from http.cookies import SimpleCookie
+import qrcode
+from qrcode.image.svg import SvgPathImage
+
+mobile_token = secrets.token_urlsafe(32)
+mobile_url = None
+mobile_activity = {"scans":0,"pages":0,"updates":0,"firstSeen":0,"latestSeen":0,"lastUpdate":0}
+mobile_lock=threading.Lock()
+
+def serve_mobile():
+    global mobile_url
+    # Route selection only; UDP connect sends no application data.
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:
+        probe.connect(("1.1.1.1",80))
+        address = probe.getsockname()[0]
+    server = ThreadingHTTPServer((address,8766),MobileDashboard)
+    mobile_url = f"http://{address}:8766/acesso/{mobile_token}"
+    # Check the private page and its feed once before accepting mobile tests.
+    def check_routes():
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(mobile_url,timeout=5) as r:
+                assert b'fetch(location.pathname+"/dados")' in r.read()
+            with opener.open(mobile_url+"/dados",timeout=5) as r:
+                assert "device" in json.load(r)
+            with mobile_lock:mobile_activity["selfTest"]="ok"
+        except Exception:
+            with mobile_lock:mobile_activity["selfTest"]="failed"
+    threading.Thread(target=check_routes,daemon=True).start()
+    server.serve_forever()
+
 class Dashboard(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/medicamento":
@@ -259,7 +293,17 @@ class Dashboard(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path == "/":
+        if self.path == "/api/mobile-status" and not isinstance(self,MobileDashboard):
+            with mobile_lock:
+                body=json.dumps(mobile_activity).encode()
+            mime="application/json"
+        elif self.path == "/qr.svg" and not isinstance(self,MobileDashboard):
+            if not mobile_url:
+                return self.send_error(503)
+            output = io.BytesIO()
+            qrcode.make(mobile_url,image_factory=SvgPathImage).save(output)
+            body,mime = output.getvalue(),"image/svg+xml"
+        elif self.path == "/":
             body = (ROOT / "dist" / "wisdom-local.html").read_bytes()
             mime = "text/html; charset=utf-8"
         elif self.path in ("/api/wisdom","/api/local"):
@@ -299,6 +343,49 @@ class Dashboard(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+class MobileDashboard(Dashboard):
+    def log_message(self,*args):
+        pass  # The access link contains a credential.
+
+    def do_POST(self):
+        self.send_error(405)
+
+    def do_GET(self):
+        route="/acesso/"+mobile_token
+        if secrets.compare_digest(self.path,route):
+            with mobile_lock:
+                if self.client_address[0]!=self.server.server_address[0]:mobile_activity["scans"]+=1
+            page=(ROOT/"dist"/"wisdom-local.html").read_text(encoding="utf8")
+            page=page.replace('fetch("/api/wisdom")','fetch(location.pathname+"/dados")')
+            body=page.encode()
+            self.send_response(200)
+            self.send_header("Content-Type","text/html; charset=utf-8")
+            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Referrer-Policy","no-referrer")
+            self.end_headers()
+            self.wfile.write(body)
+            self.path="/"
+        elif secrets.compare_digest(self.path,route+"/dados"):
+            self.path="/api/wisdom"
+            super().do_GET()
+        else:
+            return self.send_error(403)
+        if self.client_address[0]==self.server.server_address[0]:return
+        with mobile_lock:
+            if self.path=="/":
+                mobile_activity["pages"]+=1
+            else:
+                mobile_activity["updates"]+=1
+                mobile_activity["lastUpdate"]=time.time()
+                try:
+                    seen=(DATA/"wisdom-estado.json").stat().st_mtime
+                    if not mobile_activity["firstSeen"]:mobile_activity["firstSeen"]=seen
+                    mobile_activity["latestSeen"]=seen
+                except OSError:
+                    pass
+
+threading.Thread(target=serve_mobile,daemon=True).start()
 threading.Thread(target=firebase_sync,daemon=True).start()
 ThreadingHTTPServer(("127.0.0.1", 8765), Dashboard).serve_forever()
 

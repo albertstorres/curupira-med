@@ -5,9 +5,11 @@ Protótipo acadêmico para um medicamento. A BlackBoard Wisdom reconhece a abert
 ## Executar no Windows
 
 1. Abra a pasta no PlatformIO e compile o ambiente wisdom. Conecte a Wisdom e envie o firmware com Upload.
-2. Crie a pasta data. Com Python e pyserial instalados, execute python tools/registrar_wisdom.py. A configuração de bancada usa COM5 e 115200 baud.
+2. Crie a pasta data. Instale as dependências com `python -m pip install pyserial qrcode==8.2`. Em seguida, execute python tools/registrar_wisdom.py. A configuração de bancada usa COM5 e 115200 baud.
 3. Em outro terminal, execute python tools/dashboard_usb.py e abra http://127.0.0.1:8765/. Cadastre dados fictícios para a demonstração.
 4. Para sincronizar com seu próprio Firebase, ajuste o endereço cloud_base no servidor, proteja o nó do dispositivo contra leitura e escrita públicas e forneça a credencial autorizada pela variável de ambiente CURUPIRA_RTDB_TOKEN no processo servidor. Use uma identidade restrita ao dispositivo. O painel também funciona localmente.
+
+Para consultar pelo celular, abra **Abrir no celular** no painel do notebook e escaneie o QR na mesma rede Wi-Fi. A porta TCP 8766 deve estar acessível na rede local. O link é de consulta e muda quando o servidor reinicia.
 
 ## Demonstração
 
