@@ -6,11 +6,11 @@ Protótipo acadêmico para dispensador de um medicamento. A BlackBoard Wisdom re
 
 Captura da aplicação com dados fictícios para a aula.
 
-![Painel com a última administração, estoque, cuidados com a caixa e linha do tempo](entrega/Painel_Curupira_Med.png)
+![Painel com a última administração, estoque, cuidados com a caixa e linha do tempo](docs/Painel_Curupira_Med.png)
 
 ## Executar e testar
 
-Siga o [roteiro de execução e testes de bancada](entrega/Roteiro_de_testes.md) para compilar no PlatformIO, iniciar o painel e validar as funcionalidades. O [guia do Firebase direto](GUIA_FIREBASE_DIRETO.md) detalha as credenciais e os caminhos do banco.
+Siga o [roteiro de execução e testes de bancada](docs/testes.md) para compilar no PlatformIO, iniciar o painel e validar as funcionalidades. O [guia do Firebase direto](GUIA_FIREBASE_DIRETO.md) detalha as credenciais e os caminhos do banco.
 
 ## Demonstração
 
@@ -23,7 +23,7 @@ O navegador consulta o serviço local a cada meio segundo. O servidor lê o esta
 
 ## Documentos
 
-- [História do usuário e arquitetura](entrega/Curupira_Med_Case.pdf)
+- [História do usuário e arquitetura](docs/Curupira_Med_Case.pdf)
 - [Roteiro da apresentação](entrega/Curupira_Med_Final_Roteiro.pdf)
 
 [Histórias dos sensores e do SOS manual](entrega/Historias_dos_sensores.txt)
