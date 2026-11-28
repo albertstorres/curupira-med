@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Curupira Med • Apresentação</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root {
+    --bg: #F6F7F2;
+    --ink: #1F4033;
+    --muted: #6B7A72;
+    --line: #D9DED6;
+    --soft: #EAEFE8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #888; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); }
+
+  .slide {
+    position: relative;
+    width: 1280px; height: 720px;
+    background: var(--bg);
+    padding: 34px 66px 0 66px;
+    overflow: hidden;
+    margin: 0 auto 24px auto;
+    page-break-after: always; break-after: page;
+  }
+  @media print { html, body { background: var(--bg); } .slide { margin: 0; } }
+
+  .kicker { font-size: 14px; letter-spacing: .02em; color: var(--muted); text-transform: uppercase; }
+  h1 { font-size: 40px; font-weight: 700; margin-top: 40px; letter-spacing: -.005em; }
+  .num { position: absolute; right: 116px; bottom: 40px; font-size: 14px; color: var(--muted); }
+  .caption { position: absolute; left: 66px; bottom: 42px; font-size: 15px; color: var(--muted); }
+
+  h3 { font-size: 30px; font-weight: 700; margin-bottom: 18px; }
+  p.body, ul.body li, ol.body li { font-size: 26px; line-height: 1.32; color: var(--muted); }
+  ul.body, ol.body { list-style: none; }
+  .ink { color: var(--ink) !important; }
+
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; margin-top: 70px; }
+  .statement { position: absolute; left: 66px; right: 66px; bottom: 105px; font-size: 28px; font-weight: 700; }
+
+  /* capa */
+  .cover .brand { font-size: 40px; font-weight: 700; margin-top: 44px; }
+  .cover .title { font-size: 60px; font-weight: 700; line-height: 1.15; margin-top: 88px; letter-spacing: -.01em; }
+  .cover .sub { font-size: 32px; margin-top: 100px; }
+  .cover .meta { font-size: 23px; color: var(--muted); margin-top: 92px; }
+
+  /* problema */
+  .pains { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 64px; }
+  .pain { border-top: 3px solid var(--ink); padding-top: 18px; }
+  .pain b { display: block; font-size: 27px; margin-bottom: 10px; }
+  .pain span { font-size: 21px; line-height: 1.35; color: var(--muted); }
+
+  /* imagem + lista */
+  .split { display: grid; grid-template-columns: 1.25fr 1fr; gap: 56px; align-items: center; margin-top: 30px; }
+  .split img { width: 100%; max-height: 500px; object-fit: contain; display: block; }
+  .split .side h3 { margin-bottom: 26px; }
+  .map { list-style: none; }
+  .map li { font-size: 25px; line-height: 1.55; color: var(--ink); }
+  .map li em { font-style: normal; color: var(--muted); }
+
+  /* fluxo */
+  .flow { font-size: 34px; font-weight: 700; margin-top: 70px; letter-spacing: -.005em; }
+
+  /* tabela problema → resposta */
+  table { width: 100%; border-collapse: collapse; margin-top: 44px; }
+  th { text-align: left; font-size: 17px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 400; padding: 0 0 12px 0; border-bottom: 2px solid var(--ink); }
+  td { font-size: 23px; padding: 14px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { width: 42%; color: var(--muted); padding-right: 30px; }
+  td:last-child { color: var(--ink); }
+
+
+  /* arquitetura */
+  .arch { display: grid; grid-template-columns: 1fr 104px 1fr 104px 1fr 92px 0.9fr; align-items: stretch; margin-top: 50px; }
+  .node { display: flex; flex-direction: column; }
+  .where { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 10px; }
+  .box { flex: 1; border: 2px solid var(--ink); border-radius: 10px; padding: 18px 16px; background: #fff; }
+  .box b { display: block; font-size: 22px; }
+  .box .sub { display: block; font-size: 15px; color: var(--muted); margin: 4px 0 14px; }
+  .box ul { list-style: none; }
+  .box li { font-size: 16px; line-height: 1.35; color: var(--ink); padding: 8px 0; border-top: 1px solid var(--line); }
+  .link { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 13px; line-height: 1.3; color: var(--muted); padding: 24px 6px 0; gap: 2px; }
+  .link .arrow { font-size: 26px; color: var(--ink); line-height: 1; margin-bottom: 8px; }
+  .link .proto { margin-top: 6px; font-size: 12px; letter-spacing: .06em; color: var(--ink); font-weight: 700; }
+  .archnote { font-size: 19px; color: var(--muted); margin-top: 34px; }
+  .archnote b { color: var(--ink); }
+
+  .team { font-size: 22px; line-height: 1.6; color: var(--muted); margin-top: 18px; }
+
+  /* roteiro (opcional, ativado com ?roteiro) */
+  .notes { display: none; }
+  body.roteiro .slide { height: 900px; padding-bottom: 200px; }
+  body.roteiro .slide::after { content: ""; position: absolute; left: 0; right: 0; top: 720px; bottom: 0; background: #fff; }
+  body.roteiro .num { bottom: 220px; }
+  body.roteiro .caption { bottom: 222px; }
+  body.roteiro .statement { bottom: 285px; }
+  body.roteiro .notes { display: block; position: absolute; left: 56px; right: 260px; top: 736px; z-index: 2; color: #111; }
+  body.roteiro .notes .t { font-size: 15px; letter-spacing: .02em; margin-bottom: 10px; }
+  body.roteiro .notes p { font-size: 15px; line-height: 1.45; }
+</style>
+</head>
+<body>
+
+<!-- 01 · Capa -->
+<section class="slide cover">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <div class="brand">Curupira Med</div>
+  <div class="title">Caixa de medicamento conectada<br>para acompanhamento à distância</div>
+  <div class="sub">BlackBoard Wisdom (ESP32) e Firebase Realtime Database</div>
+  <div class="meta">Mestrado em Interoperabilidade &nbsp;•&nbsp; CESAR School</div>
+  <div class="num">01</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>0:00–0:30 • O Curupira Med é uma caixa para um medicamento de uso contínuo. Ela registra quando o paciente toma o remédio e envia essas informações para um painel que o cuidador consulta.</p></div>
+</section>
+
+<!-- 02 · Contexto -->
+<section class="slide">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <h1>Para quem é o projeto</h1>
+  <div class="cols">
+    <div>
+      <h3>Paciente</h3>
+      <p class="body">Pessoa idosa que toma um medicamento de uso contínuo em horários definidos e, em geral, controla isso de memória.</p>
+    </div>
+    <div>
+      <h3>Cuidador</h3>
+      <p class="body">Familiar que acompanha o tratamento, mas nem sempre está junto do paciente para saber se ele tomou o remédio.</p>
+    </div>
+  </div>
+  <div class="num">02</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>0:30–1:10 • Use Ana como exemplo: ela mora sozinha e toma um remédio duas vezes por dia. Um familiar acompanha o tratamento à distância e hoje depende do que Ana conta por telefone.</p></div>
+</section>
+
+<!-- 03 · Problema -->
+<section class="slide">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <h1>O problema</h1>
+  <ul class="body" style="margin-top:60px">
+    <li style="margin-bottom:16px">A dose é esquecida ou tomada fora do horário.</li>
+    <li style="margin-bottom:16px">Sem registro, o paciente pode tomar a mesma dose duas vezes.</li>
+    <li style="margin-bottom:16px">O remédio acaba e ninguém percebe a tempo de comprar.</li>
+    <li style="margin-bottom:16px">A caixa fica em lugar quente ou exposta ao sol.</li>
+    <li>O cuidador não tem como acompanhar nada disso sem perguntar ao paciente.</li>
+  </ul>
+  <div class="num">03</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>1:10–1:50 • Comente cada item. Todos afetam o tratamento e, hoje, o cuidador só fica sabendo quando conversa com o paciente.</p></div>
+</section>
+
+<!-- 04 · O que a caixa faz -->
+<section class="slide">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <h1>O que a caixa faz</h1>
+  <div class="cols" style="margin-top:56px; gap:56px; grid-template-columns: 1.25fr 1fr">
+    <div>
+      <h3>Na caixa</h3>
+      <ul class="map">
+        <li>Gesto <em>→ abre a retirada (20 s)</em></li>
+        <li>Botão ou duas palmas <em>→ confirma a dose</em></li>
+        <li>Visor e LED <em>→ horário e atraso</em></li>
+        <li>Bar graph <em>→ nível do estoque</em></li>
+        <li>Slider <em>→ pedido de ajuda</em></li>
+        <li>Sensores <em>→ temperatura, umidade, luz e inclinação</em></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Para o cuidador</h3>
+      <ul class="body">
+        <li style="margin-bottom:14px">Cada dose confirmada desconta uma unidade do estoque.</li>
+        <li style="margin-bottom:14px">Os dados vão para o Firebase e aparecem no painel.</li>
+        <li>Atrasos, alertas e pedidos de ajuda chegam também pelo Telegram.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="num">04</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>1:50–2:40 • Depois do gesto, o paciente tem 20 segundos para confirmar. Se não confirmar, o LED fica vermelho e o visor mostra ATENÇÃO. As palmas existem para quem tem dificuldade de apertar o botão. O protótipo controla um medicamento por caixa e a confirmação é informada pelo paciente.</p></div>
+</section>
+
+<!-- 05 · Arquitetura -->
+<section class="slide">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <h1>Arquitetura</h1>
+  <div class="arch">
+    <div class="node">
+      <div class="where">Casa do paciente</div>
+      <div class="box">
+        <b>Caixa</b>
+        <span class="sub">BlackBoard Wisdom (ESP32)</span>
+        <ul><li>Sensores</li><li>Firmware com regras locais e fila de eventos</li><li>Visor, LED e bar graph</li></ul>
+      </div>
+    </div>
+    <div class="link">
+      <div>estado (5 s)<br>e eventos</div><div class="arrow">→</div>
+      <div class="arrow">←</div><div>cadastro</div>
+      <div class="proto">HTTPS</div>
+    </div>
+    <div class="node">
+      <div class="where">Nuvem</div>
+      <div class="box">
+        <b>Firebase</b>
+        <span class="sub">&nbsp;</span>
+        <ul><li>Authentication: login da caixa</li><li>Realtime Database: cadastro, leituras e eventos</li></ul>
+      </div>
+    </div>
+    <div class="link">
+      <div>leituras<br>e eventos</div><div class="arrow">→</div>
+      <div class="arrow">←</div><div>cadastro</div>
+      <div class="proto">HTTPS</div>
+    </div>
+    <div class="node">
+      <div class="where">Notebook</div>
+      <div class="box">
+        <b>Serviços locais</b>
+        <span class="sub">Python</span>
+        <ul><li>Servidor do painel (porta 8765)</li><li>Bot do Telegram</li></ul>
+      </div>
+    </div>
+    <div class="link">
+      <div>painel</div><div class="arrow">→</div>
+      <div>mensagens</div><div class="arrow">→</div>
+    </div>
+    <div class="node">
+      <div class="where">Cuidador</div>
+      <div class="box">
+        <b>Familiar</b>
+        <span class="sub">&nbsp;</span>
+        <ul><li>Navegador ou celular (QR code)</li><li>Telegram</li></ul>
+      </div>
+    </div>
+  </div>
+  <p class="archnote">Os dados ficam em <b>alertas / curupira_med / box_01 / direto</b>, separados em profile, device, telemetry e events.</p>
+  <div class="num">05</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>2:40–3:30 • A placa faz login no Firebase Authentication e grava estado e eventos no Realtime Database. O painel, que roda no notebook, lê esses dados e grava o cadastro; a placa busca o cadastro a cada 4 segundos. Sem internet, a caixa continua funcionando e guarda os eventos em uma fila até reconectar.</p></div>
+</section>
+
+<!-- 06 · Painel -->
+<section class="slide">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <h1>Painel do cuidador</h1>
+  <div class="split" style="grid-template-columns: 1.35fr 1fr; gap: 50px; margin-top: 22px;">
+    <img src="../../docs/Painel_Curupira_Med.png" class="painel" alt="Painel do cuidador" style="height:470px; max-height:470px; object-fit: cover; object-position: left top; border: 1px solid #D9DED6;">
+    <div class="side">
+      <ul class="body">
+        <li style="margin-bottom:16px">Última dose informada e horário.</li>
+        <li style="margin-bottom:16px">Estoque disponível.</li>
+        <li style="margin-bottom:16px">Temperatura, umidade, luz e posição da caixa.</li>
+        <li style="margin-bottom:16px">Histórico de doses e alertas.</li>
+        <li>Cadastro do paciente e do medicamento.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="caption">Captura do painel com dados fictícios</div>
+  <div class="num">06</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>3:30–4:10 • Abra o painel em http://127.0.0.1:8765/ ou pelo QR code no celular. Mostre a última dose, o estoque e a linha do tempo.</p></div>
+</section>
+
+<!-- 07 · Telegram -->
+<section class="slide">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <h1>Avisos no Telegram</h1>
+  <div class="split" style="grid-template-columns: 300px 1fr; gap: 80px; margin-top: 22px; align-items: start;">
+    <img src="Screenshot_20261128_154150_Telegram.jpg" alt="Mensagens do bot no Telegram" style="width:300px; height:480px; max-height:480px; object-fit: cover; object-position: center 64%; border-radius: 14px;">
+    <div class="side" style="padding-top:20px">
+      <p class="body ink" style="margin-bottom:22px">O bot envia uma mensagem quando:</p>
+      <ul class="body">
+        <li style="margin-bottom:10px">o paciente confirma a dose;</li>
+        <li style="margin-bottom:10px">o prazo de 20 s termina sem confirmação;</li>
+        <li style="margin-bottom:10px">chega o horário do lembrete;</li>
+        <li style="margin-bottom:10px">o estoque chega ao mínimo;</li>
+        <li style="margin-bottom:10px">temperatura, luz ou inclinação passam do limite;</li>
+        <li>o paciente pede ajuda pelo slider.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="caption">Mensagens recebidas durante os testes de bancada</div>
+  <div class="num">07</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>4:10–4:40 • Cada mensagem traz paciente, medicamento, estoque atual e horário. O bot roda no notebook junto com o painel; quem recebe precisa ter iniciado a conversa com ele.</p></div>
+</section>
+
+<!-- 08 · Resumo -->
+<section class="slide">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <h1>Resumo</h1>
+  <table>
+    <tr><th>Problema</th><th>O que o projeto faz</th></tr>
+    <tr><td>Esquecer a dose</td><td>Aviso no horário e registro de atraso após 20 s</td></tr>
+    <tr><td>Tomar duas vezes</td><td>Registro de cada dose e limite diário de aberturas</td></tr>
+    <tr><td>Estoque acabar</td><td>Contagem a cada dose e aviso no estoque mínimo</td></tr>
+    <tr><td>Calor ou sol</td><td>Alertas de temperatura, luz e inclinação</td></tr>
+    <tr><td>Cuidador sem informação</td><td>Painel, mensagens no Telegram e pedido de ajuda</td></tr>
+  </table>
+  <div class="num">08</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>4:40–5:20 • Retome a lista do slide 3 e relacione cada item com o que a caixa faz.</p></div>
+</section>
+
+<!-- 09 · Limitações e equipe -->
+<section class="slide">
+  <div class="kicker">Curupira Med &nbsp;/&nbsp; Mestrado • Interoperabilidade</div>
+  <h1>Limitações e equipe</h1>
+  <div class="cols" style="margin-top:56px">
+    <div>
+      <h3>Limitações</h3>
+      <ul class="body">
+        <li style="margin-bottom:12px">Um medicamento por caixa.</li>
+        <li style="margin-bottom:12px">A confirmação é informada pelo paciente.</li>
+        <li>Painel e bot rodam no notebook.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Equipe</h3>
+      <div class="team" style="margin-top:0">Albert Torres<br>Gilson<br>Lucas Gabriel de Brito Silva<br>Rodrigo Carvalho<br>Silvio</div>
+    </div>
+  </div>
+  <div class="num">09</div>
+  <div class="notes"><div class="t">ROTEIRO DE APRESENTAÇÃO</div>
+    <p>5:20–6:00 • Comente as limitações e passe para a demonstração na bancada.</p></div>
+</section>
+
+<script>
+  if (location.search.includes('roteiro')) {
+    document.body.classList.add('roteiro');
+    const s = document.createElement('style');
+    s.textContent = '@page { size: 1280px 900px; margin: 0; }';
+    document.head.appendChild(s);
+  }
+</script>
+</body>
+</html>
