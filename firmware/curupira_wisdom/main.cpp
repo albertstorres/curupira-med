@@ -1,3 +1,4 @@
+#include <driver/gpio.h>
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_SSD1306.h>
@@ -145,9 +146,77 @@ void sampleEnvironment(unsigned long now){
  }else if(now-lastMovement>=5000)movedRecently=false;
  havePrevious=true;
 }
+// Passive buzzer on D33 uses a separate LEDC timer from the servo and RGB.
+constexpr int LID_SERVO_PIN=25, LID_SERVO_CHANNEL=4, BUZZER_SIGNAL=33, BUZZER_CHANNEL=6;
+bool lidCommandOpen=false, buzzerOn=false;
+unsigned long lastBuzzerSound=0;
+constexpr int MIN_SERVO_US=1000, MAX_SERVO_US=2000;
+int closedUs=1750,openUs=1000,positionUs=1750;
+bool calibrating=false;
+int candidateClosed=0,candidateOpen=0;
+bool servoAttached=false;
+void positionLid(int pulse){
+  positionUs=constrain(pulse,MIN_SERVO_US,MAX_SERVO_US);
+  if(!servoAttached){ledcAttachPin(LID_SERVO_PIN,LID_SERVO_CHANNEL);servoAttached=true;}
+  ledcWrite(LID_SERVO_CHANNEL,(positionUs*16384UL+10000)/20000);
+}
+enum class LidSound { Silent, Opening, Closing };
+LidSound lidSound=LidSound::Silent;
+unsigned long lidSoundAt=0;
+void updateLidSound(unsigned long now,bool overdue){
+  unsigned long age=now-lidSoundAt;
+  bool pulse=false;
+  if(lidSound==LidSound::Opening){
+    pulse=age<150;
+    if(!pulse)lidSound=LidSound::Silent;
+  }else if(lidSound==LidSound::Closing){
+    // Brief silence first makes the two closing beeps audible even after an alarm.
+    pulse=(age>=90 && age<200) || (age>=290 && age<400);
+    if(age>=400)lidSound=LidSound::Silent;
+  }
+  buzzerOn=overdue || pulse;
+  ledcWrite(BUZZER_CHANNEL,buzzerOn?128:0);
+  if(buzzerOn)lastBuzzerSound=now;
+}
+void commandLid(bool open){
+  if(open!=lidCommandOpen){
+    lidSound=open?LidSound::Opening:LidSound::Closing;
+    lidSoundAt=millis();
+  }
+  positionLid(open?openUs:closedUs);
+  lidCommandOpen=open;
+}
+void calibrateLid(const String& cmd){
+  if(cmd=="CAL_BEGIN"){
+    calibrating=true;candidateClosed=candidateOpen=0;
+  }else if(!calibrating)return;
+  else if(cmd=="CAL_PLUS")positionLid(positionUs+20);
+  else if(cmd=="CAL_MINUS")positionLid(positionUs-20);
+  else if(cmd=="CAL_CLOSED")candidateClosed=positionUs;
+  else if(cmd=="CAL_OPEN")candidateOpen=positionUs;
+  else if(cmd=="CAL_SAVE"){
+    if(!candidateClosed || !candidateOpen || abs(candidateClosed-candidateOpen)<20){
+      Serial.println("CAL marque os dois extremos");return;
+    }
+    uint32_t pair=(uint32_t(candidateClosed)<<16)|uint32_t(candidateOpen);
+    if(prefs.putUInt("lidRange",pair)!=sizeof(pair)){Serial.println("CAL erro ao salvar");return;}
+    closedUs=candidateClosed;openUs=candidateOpen;
+    // Stay in calibration until the operator has guided the lid back to closed.
+  }else if(cmd=="CAL_END"){
+    if(positionUs!=closedUs){Serial.println("CAL retorne ao fechamento salvo");return;}
+    calibrating=false;lidCommandOpen=false;
+  }else return;
+  Serial.printf("CAL pos=%d fechado=%d aberto=%d ativo=%d\n",positionUs,closedUs,openUs,calibrating);
+}
 void setup(){
+ ledcSetup(BUZZER_CHANNEL,2000,8);ledcWrite(BUZZER_CHANNEL,0);ledcAttachPin(BUZZER_SIGNAL,BUZZER_CHANNEL);
+ ledcSetup(LID_SERVO_CHANNEL,50,14);
  for(auto pin:stockPins){pinMode(pin,OUTPUT);digitalWrite(pin,LOW);}
  Serial.begin(115200);delay(300);bootId="wisdom-"+String(esp_random(),HEX);prefs.begin("curupira1",false);rgbInverted=prefs.getBool("rgbInvert",false);
+ uint32_t range=prefs.getUInt("lidRange",0);
+ int lo=range>>16,hi=range&0xffff;
+ if(lo>=MIN_SERVO_US && lo<=MAX_SERVO_US && hi>=MIN_SERVO_US && hi<=MAX_SERVO_US && lo!=hi){closedUs=lo;openUs=hi;}
+ positionUs=closedUs; // Start D25 only on a lid command.
  String saved=prefs.getString("config","");if(saved.length())applyConfig(saved,false);lastDay=prefs.getInt("lastDay",0);
  for(int i=0;i<3;i++)ledcSetup(i,5000,8);ledcAttachPin(RED_PIN,0);ledcAttachPin(GREEN_PIN,1);ledcAttachPin(BLUE_PIN,2);rgb(0,0,0);
  analogReadResolution(12);analogSetPinAttenuation(POT_PIN,ADC_11db);Wire.begin(SDA_PIN,SCL_PIN);Wire.setTimeOut(100);initAccel();
@@ -258,23 +327,24 @@ bool leftSwipe(unsigned long now){
 // Recognize two short acoustic bursts separated by quiet. Reset on each opening.
 unsigned clapPulses=0;
 int clapPeak=0;
-bool doubleClap(unsigned long now){
+bool doubleClap(unsigned long now,bool listening,unsigned long sinceOpen){
  static unsigned long quietSince=0,burstAt=0,firstClap=0;
  static bool ready=false;
- if(!waiting || now-openedAt<250 || (now-openedAt>=19800 && now-openedAt<21000)){
+ if(buzzerOn || (lastBuzzerSound && now-lastBuzzerSound<250) || !listening || sinceOpen<1500 || (sinceOpen>=19800 && sinceOpen<21000)){
    quietSince=burstAt=firstClap=0;ready=false;return false;
  }
  // Capture a short continuous ADC window, independent of the OLED and loop delay.
- int low=4095,high=0;
+ int low=4095,high=0,secondLow=4095,secondHigh=0;
  unsigned long start=micros();
  do{
    int value=analogRead(36);
-   low=min(low,value);high=max(high,value);
+   if(value<=low){secondLow=low;low=value;}else secondLow=min(secondLow,value);
+   if(value>=high){secondHigh=high;high=value;}else secondHigh=max(secondHigh,value);
  }while(micros()-start<4000);
- int amplitude=high-low;
+ int amplitude=secondHigh-secondLow;
  clapPeak=max(clapPeak,amplitude);
  if(firstClap && now-firstClap>950)firstClap=0;
- if(amplitude>=1050){
+ if(amplitude>=1750){
    if(ready && !burstAt)burstAt=now;
    ready=false;quietSince=0;
  }else if(amplitude<650){
@@ -284,20 +354,60 @@ bool doubleClap(unsigned long now){
      burstAt=0;
      if(now-onset<=145){
        clapPulses++;
-       if(firstClap && onset-firstClap>=160 && onset-firstClap<=950){
+       if(firstClap && onset-firstClap>=250 && onset-firstClap<=950){
          firstClap=0;return true;
        }
        firstClap=onset;
      }else firstClap=0;
    }
-   if(now-quietSince>=45)ready=true;
+   if(now-quietSince>=120)ready=true;
  }else quietSince=0;
  return false;
 }
+bool alarmSilenced=false;
+bool clapsArmed=false;
+bool servoTest=false;
+unsigned long servoTestAt=0;
 void handleBox(unsigned long now){
- if(leftSwipe(now) && !waiting){
+ #if CURUPIRA_DIRECT
+ while(Serial.available()){
+   char c=Serial.read();
+   if(c=='\n'){
+     if(dayKey && synced() && !waiting && !servoTest && !calibrating && clockInput==String("RESET_DEMO_COUNT ")+String(dayKey)){
+       if(saveDay(0,remindedMask)){limitAt=0;routineDue=false;Serial.println("RESET_DEMO_OK");}
+     }
+     if(clockInput=="TEST_LID_PWM" && servoAttached){
+       PIN_INPUT_ENABLE(GPIO_PIN_MUX_REG[LID_SERVO_PIN]);
+       unsigned long high=pulseIn(LID_SERVO_PIN,HIGH,50000);
+       Serial.printf("LID_PWM open=%d target=%d high=%lu\n",lidCommandOpen,positionUs,high);
+     }
+     if(clockInput=="TEST_OPEN" && servoTest && !lidCommandOpen){
+       clapsArmed=false;alarmSilenced=false;commandLid(true);servoTestAt=now;Serial.println("SERVO_TEST_OPEN");
+     }
+     if(clockInput=="TEST_BIP" && !waiting && !servoTest && !calibrating){
+       ledcWrite(BUZZER_CHANNEL,128);delay(150);ledcWrite(BUZZER_CHANNEL,0);
+       lastBuzzerSound=millis();Serial.println("BIP_DONE");
+     }
+     if(clockInput.startsWith("CAL_") && !waiting && !servoTest)calibrateLid(clockInput);
+     if(clockInput=="TEST_SERVO" && !waiting && !servoTest && !calibrating){
+       servoTest=true;servoTestAt=now;Serial.println("SERVO_TEST_READY");
+     }
+     clockInput="";
+   }else if(c!='\r' && clockInput.length()<32)clockInput+=c;
+ }
+ #endif
+ if(calibrating)return;
+ bool swipe=leftSwipe(now);
+ if(swipe && lidCommandOpen && now-(servoTest?servoTestAt:openedAt)>=1500){
+   clapsArmed=true;alarmSilenced=true;
+ }
+ if(servoTest && swipe && !lidCommandOpen){
+   clapsArmed=false;alarmSilenced=false;commandLid(true);servoTestAt=now;Serial.println("SERVO_TEST_OPEN");
+ }
+ if(!servoTest && swipe && !waiting){
    if(!dayKey || dailyCount>=dailyLimit){limitAt=millis();event(dayKey?"daily_limit":"clock_pending",newId(),"wisdom_schedule");return;}
-   confirmou=false; waiting=true; active=true; late=false; openedAt=now; occurrence=newId();
+   clapsArmed=false;alarmSilenced=false; confirmou=false; waiting=true; active=true; late=false; openedAt=now; occurrence=newId();
+   commandLid(true);
    event("box_open",occurrence,"wisdom_gesture");
  }
  bool raw=digitalRead(27);
@@ -307,7 +417,16 @@ void handleBox(unsigned long now){
    buttonStable=raw;
    pressed=!raw;
  }
- bool clapped=doubleClap(now);
+ if(servoTest){
+   bool clapped=doubleClap(now,clapsArmed && lidCommandOpen,now-servoTestAt);
+   if(!lidCommandOpen && now-servoTestAt>=180000){servoTest=false;Serial.println("SERVO_TEST_EXPIRED");}
+   if((pressed || clapped) && lidCommandOpen){
+     commandLid(false);servoTest=false;
+     Serial.println(pressed?"SERVO_TEST_CLOSED_BY_BUTTON":"SERVO_TEST_CLOSED_BY_CLAPS");
+   }
+   return;
+ }
+ bool clapped=doubleClap(now,clapsArmed && waiting,now-openedAt);
  if(waiting && (pressed || clapped)){
    if(!dayKey || dailyCount>=dailyLimit || !saveDay(dailyCount+1,remindedMask)){
      waiting=false;active=false;late=false;limitAt=millis();return;
@@ -364,6 +483,9 @@ void loop(){
    if(!brightAlert && now-brightSince>=5000){brightAlert=true;event("light_high",newId(),"wisdom_light");}
  }else{brightSince=0;if(brightAlert && (!lightLimit || lightRaw<lightLimit*0.9)){brightAlert=false;event("light_normal",newId(),"wisdom_light");}}
  handleBox(now);
+ if(lidCommandOpen && !waiting && !servoTest && !calibrating)commandLid(false);
+ updateLidSound(millis(),lidCommandOpen && ((waiting && late && !alarmSilenced) ||
+               (servoTest && !alarmSilenced && millis()-servoTestAt>=20000UL)));
  if(confirmou && millis()-ackAt>=5000)confirmou=false;
  if(visorOk && now-ultimaTela>=250){
    ultimaTela=now;
@@ -372,7 +494,9 @@ void loop(){
    if(faixa.length()>21){faixa+="   ";unsigned i=(now/400)%faixa.length();faixa=(faixa+faixa).substring(i,i+21);}
    visor.println(faixa);
    if(late){visor.cp437(true);visor.setTextSize(2);visor.print("ATEN");visor.write(128);visor.print("A");visor.print("O");visor.drawPixel(62,0,SSD1306_WHITE);visor.drawPixel(63,0,SSD1306_WHITE);visor.println();visor.setTextSize(1);}
-   if(waiting){
+   if(calibrating){visor.println("Calibracao da tampa");visor.printf("Posicao: %d us",positionUs);}
+   else if(servoTest){visor.println("Teste do servo");visor.println(lidCommandOpen?(clapsArmed?"Bata 2 palmas":"Botao ou novo gesto"):"Direita p/ esquerda");}
+   else if(waiting){
      if(!late)visor.println("Caixa aberta");
      visor.println(late?"Prazo esgotado":"Botao ou 2 palmas");
      if(!late)visor.printf("Restam %lu s",(20000UL-min(20000UL,millis()-openedAt)+999)/1000);
@@ -447,22 +571,3 @@ void loop(){
  }
  delay(5);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

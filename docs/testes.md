@@ -66,7 +66,7 @@ Execute na ordem abaixo. Marque **passou**, **falhou** ou **não executado** par
 |---|---|---|
 | 1. Cadastro nos dois sentidos | Salve um nome fictício identificável no painel. Aguarde a próxima leitura e execute o teste automático. | O visor recebe o cadastro, o painel lê o nome do Firebase e o teste passa. |
 | 2. Gesto e botão | Com a caixa apoiada, passe a mão da direita para a esquerda. Após “Caixa aberta”, pressione o botão em até 20 s. | Uma confirmação pelo botão na linha do tempo, gráfico no prazo e estoque de 2 para 1. Um segundo toque fora do ciclo preserva o saldo. |
-| 3. Atraso e palmas | Abra outro ciclo. Aguarde 20 s, observe o atraso e só depois bata duas palmas perto do microfone, com cerca de meio segundo de intervalo. | O visor e a luz vermelha indicam atraso; o painel registra o prazo esgotado. Até a confirmação, o ciclo aparece sem confirmação. Após as palmas, aparece confirmado com atraso e o saldo passa de 1 para 0. Verifique também o Telegram se habilitado. |
+| 3. Atraso e palmas | Abra outro ciclo. Aguarde 20 s, observe o vermelho e o tom contínuo. Passe a mão novamente da direita para a esquerda para silenciar, aguarde um segundo e bata duas palmas perto do microfone, com cerca de meio segundo de intervalo. | O visor e a luz vermelha indicam atraso; o painel registra o prazo esgotado. Até a confirmação, o ciclo aparece sem confirmação. Após as palmas, aparece confirmado com atraso e o saldo passa de 1 para 0. Verifique também o Telegram se habilitado. |
 | 4. Estoque e reposição | Cadastre capacidade 4, mínimo 1 e saldo 1. Observe a placa e depois reponha para 4 no campo de estoque. | Com 1 unidade, aviso de compra e um segmento de 25%. Com 4, quatro segmentos e alerta de estoque baixo encerrado. O formulário, o cartão e a placa convergem para 4. |
 | 5. SOS | Baixe o controle a 20% ou menos, suba a pelo menos 90% e mantenha por um segundo. | Um pedido de ajuda no painel e no Telegram. Manter o controle no máximo não repete o pedido; baixá-lo rearma o SOS. |
 | 6. Inclinação | Sem passar a mão sobre o sensor, incline a placa cerca de 60° por oito segundos e retorne à horizontal. | Alerta de caixa inclinada, sem abertura de retirada nem baixa. Abaixo de 30°, um novo episódio pode ser detectado. |
@@ -82,3 +82,16 @@ Execute na ordem abaixo. Marque **passou**, **falhou** ou **não executado** par
 - **Estoque divergente:** anote o saldo antes da abertura e o identificador da confirmação. Compare `direto/profile/quantity`, o cartão e `direto/device/saldoVisor` após nova telemetria. Uma abertura ou alerta sozinho mantém o saldo.
 - **QR ou Telegram sem resposta:** para o QR, confira a mesma rede, a porta TCP 8766 e se o Wi-Fi permite comunicação entre dispositivos. Para Telegram, confira o serviço, a conversa configurada e a chegada do evento ao Firebase.
 - Ao finalizar, restaure os limites, horários e estoque combinados para a aula. Preserve o histórico se ele for a evidência do teste.
+
+## Ensaio mecânico e sonoro isolado
+
+No ambiente wisdom_firebase, envie TEST_SERVO pela serial a 115200 baud, com final de linha LF. Aguarde SERVO_TEST_READY. Esse modo exercita a tampa sem registrar administração nem consumir estoque.
+
+| Ação na bancada | Evidência a conferir |
+|---|---|
+| Apoiar a caixa e passar a palma da direita para a esquerda | Tampa abre (servo D25, pulso de 1000 µs), um bip curto no buzzer passivo D33 e mensagem SERVO_TEST_OPEN na serial. |
+| Deixar a caixa aberta por 20 s | Cronometrar desde a abertura. O som passa a contínuo e persiste até o fechamento ou até repetir o gesto para silenciar antes das palmas. |
+| Apertar o botão. Para testar a alternativa, rearmar TEST_SERVO, abrir por gesto, esperar um segundo e bater duas palmas separadas por meio segundo | Tampa retorna ao ponto fechado (1750 µs), tom contínuo cessa e soam dois bipes. Conferir o encaixe visualmente. |
+| Comparar saldo e histórico antes e depois | Mesmo saldo e nenhuma administração criada pelo ensaio. |
+
+No fluxo normal, repita os casos 2 e 3 da tabela anterior. Durante os bipes, mantenha as mãos paradas e confira que o microfone não confirma sozinho. Observe LED, visor, método, horário e saldo em cada confirmação. O firmware conhece o comando do servo. A posição física da tampa é verificada na bancada.

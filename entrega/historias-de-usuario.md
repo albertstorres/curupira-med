@@ -12,8 +12,10 @@ O protótipo acompanha um medicamento. A placa fica presa à caixa, com os compo
 | Temperatura | Como cuidador, quero acompanhar a temperatura perto da caixa para avaliar as condições de armazenamento. | O painel exibe a temperatura em °C. Quando a média monitorada ultrapassa o limite cadastrado, o cuidador recebe o alerta correspondente. |
 | Umidade | Como cuidador, quero consultar a umidade perto da caixa para acompanhar as condições do local. | Com o sensor disponível, o painel exibe a umidade relativa em porcentagem. |
 | Botão de confirmação | Como paciente, quero informar que tomei o medicamento para que o cuidador veja o horário e o saldo atualizado. | Durante uma retirada válida, pressionar o botão registra uma confirmação com data e hora e reduz o estoque em uma unidade. |
+| Servo da tampa | Como paciente, quero que a caixa abra ao gesto e feche após minha confirmação. | Observar abertura com 1000 µs e fechamento com 1750 µs. Conferir o encaixe na bancada. |
+| Buzzer passivo | Como paciente, quero reconhecer pelo som quando a caixa abre, quando o prazo acaba e quando ela fecha. | Um bip ao abrir, tom contínuo após 20 s e dois bipes ao fechar. Durante o atraso, repetir o gesto silencia o alarme e permite confirmar por palmas. O tom sozinho preserva o estoque. |
 
-## Demonstração dos três recursos novos
+## Demonstração de SOS, palmas e inclinação
 
 1. Baixe o controle e depois deslize até o topo por um segundo. Confira o pedido de ajuda no painel e no Telegram.
 2. Abra uma retirada pelo gesto e bata duas palmas. Confira a confirmação e o saldo na linha do tempo e no cartão de estoque.

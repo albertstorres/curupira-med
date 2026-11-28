@@ -3,7 +3,7 @@ Histórias de usuário para a demonstração em sala
 Ana e Rui são personagens fictícios. Ana usa a caixa e Rui acompanha o painel.
 
 1. Gesto e proximidade — começar a retirada
-Com a caixa apoiada, Ana passa a palma da direita para a esquerda sobre o sensor. A placa reconhece a direção, e o visor mostra “Caixa aberta”. Ana tem 20 segundos para informar a tomada. Se o prazo passar, a placa sinaliza o atraso e o notebook emite um bip.
+Com a caixa apoiada, Ana passa a palma da direita para a esquerda sobre o sensor. A placa reconhece a direção, e o visor mostra “Caixa aberta”. Ana tem 20 segundos para informar a tomada. Se o prazo passar, o LED fica vermelho e o buzzer da caixa emite um tom contínuo.
 
 2. Botão de confirmação — informar a tomada
 Após tomar o medicamento, Ana pressiona o botão da placa. Rui encontra o nome do medicamento e o horário da confirmação no painel. O estoque diminui uma unidade. Apenas passar a mão pela caixa não dá baixa no estoque.
@@ -25,3 +25,9 @@ Em uma tarde quente, Rui acompanha a temperatura perto da caixa. Quando a média
 
 8. Umidade — conhecer as condições do ambiente
 Depois da chuva, Ana percebe que o quarto está abafado. Rui abre o painel e consulta a umidade relativa perto da caixa. A leitura em porcentagem complementa a temperatura e ajuda os dois a descrever as condições do local.
+
+9. Servo — alcançar o medicamento
+Quando Ana faz o gesto, o servo abre a tampa. Depois que ela confirma pelo botão ou pelas palmas, o servo fecha a caixa. Rui observa na bancada se a tampa percorre todo o curso e encaixa.
+
+10. Buzzer passivo — reconhecer abertura, atraso e fechamento pelo som
+Ana ouve um bip ao abrir. Se passam 20 segundos sem confirmação, ouve um tom contínuo. Ela pode apertar o botão para confirmar ou repetir o gesto para silenciar, esperar um segundo e bater duas palmas. Ao fechar, dois bipes avisam que o ciclo terminou.
