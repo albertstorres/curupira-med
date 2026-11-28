@@ -1,6 +1,6 @@
 # Curupira Med
 
-Protótipo acadêmico para um medicamento. A BlackBoard Wisdom reconhece a abertura pelo gesto da direita para a esquerda e a confirmação pelo botão ou por duas palmas. O notebook recebe os eventos pela USB e alimenta o painel local e a integração com o Firebase Realtime Database.
+Protótipo acadêmico para dispensador de um medicamento. A BlackBoard Wisdom reconhece a abertura pelo gesto da direita para a esquerda e a confirmação pelo botão ou por duas palmas. O notebook recebe os eventos pela USB e alimenta o painel local e a integração com o Firebase Realtime Database.
 
 ## Painel do cuidador
 
