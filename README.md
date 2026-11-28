@@ -2,6 +2,12 @@
 
 Protótipo acadêmico para um medicamento. A BlackBoard Wisdom reconhece a abertura pelo gesto da direita para a esquerda e a confirmação pelo botão ou por duas palmas. O notebook recebe os eventos pela USB e alimenta o painel local e a integração com o Firebase Realtime Database.
 
+## Painel do cuidador
+
+Captura da aplicação com dados fictícios para a aula.
+
+![Painel com a última administração, estoque, cuidados com a caixa e linha do tempo](entrega/Painel_Curupira_Med.png)
+
 ## Executar no Windows
 
 1. Abra a pasta no PlatformIO e compile o ambiente wisdom. Conecte a Wisdom e envie o firmware com Upload.
