@@ -373,6 +373,10 @@ void handleBox(unsigned long now){
  while(Serial.available()){
    char c=Serial.read();
    if(c=='\n'){
+     if(!synced() && clockInput.startsWith("TIME ") && clockInput.length()==15){
+       long epoch=clockInput.substring(5).toInt();
+       if(epoch>1700000000){timeval tv={epoch,0};settimeofday(&tv,nullptr);Serial.println("CLOCK_SET");}
+     }
      if(dayKey && synced() && !waiting && !servoTest && !calibrating && clockInput==String("RESET_DEMO_COUNT ")+String(dayKey)){
        if(saveDay(0,remindedMask)){limitAt=0;routineDue=false;Serial.println("RESET_DEMO_OK");}
      }

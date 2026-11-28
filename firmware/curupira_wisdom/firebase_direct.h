@@ -78,7 +78,18 @@ static void firebaseWorker(void*){
   CloudMessage m{};
   unsigned long lastProfile=0,lastWifi=0;
   bool alternate=false;
+  int previousStatus=-1;
+  unsigned long lastClockAttempt=0;
   for(;;){
+    int status=WiFi.status();
+    if(status!=previousStatus){
+      Serial.printf("WIFI status=%d\n",status);
+      previousStatus=status;lastClockAttempt=0;
+    }
+    if(status==WL_CONNECTED && !synced() && (!lastClockAttempt || millis()-lastClockAttempt>30000)){
+      configTime(-10800,0,"pool.ntp.org","time.google.com","time.cloudflare.com");
+      lastClockAttempt=millis();
+    }
     if(WiFi.status()!=WL_CONNECTED && millis()-lastWifi>20000){
       lastWifi=millis();alternate=!alternate;
       WiFi.begin(alternate?WIFI_ALTERNATE_SSID:CURUPIRA_WIFI_SSID,CURUPIRA_WIFI_PASSWORD);
