@@ -1,14 +1,38 @@
+<div align="center">
+
+<img src="entrega/marca/icon-med.png" alt="Curupira Med" width="104" height="104" />
+
 # Curupira Med
 
-Protótipo acadêmico de uma caixa inteligente para um medicamento de uso contínuo, construído com a RoboCore BlackBoard Wisdom (ESP32). A caixa lembra o horário da dose, reconhece a abertura por gesto, recebe a confirmação da tomada pelo botão ou por duas palmas, controla o estoque e monitora as condições de armazenamento (temperatura, umidade, luz e inclinação). A placa envia estado e eventos pelo Wi-Fi diretamente ao Firebase Realtime Database. O familiar ou cuidador acompanha tudo em um painel web e recebe avisos pelo Telegram.
+### A caixa de remédios que cuida de quem às vezes esquece
 
-## Painel do cuidador
+<p>
+  <img src="https://img.shields.io/badge/BlackBoard%20Wisdom-ESP32-203c32?logo=espressif&logoColor=white" alt="ESP32" />
+  <img src="https://img.shields.io/badge/PlatformIO-Arduino-347354?logo=platformio&logoColor=white" alt="PlatformIO" />
+  <img src="https://img.shields.io/badge/Firebase-Realtime%20DB-bb5626?logo=firebase&logoColor=white" alt="Firebase" />
+  <img src="https://img.shields.io/badge/Telegram-alertas-26A5E4?logo=telegram&logoColor=white" alt="Telegram" />
+  <img src="https://img.shields.io/badge/Python-ponte%20%26%20painel-42816a?logo=python&logoColor=white" alt="Python" />
+</p>
+
+</div>
+
+---
+
+Protótipo acadêmico de uma caixa inteligente para um medicamento de uso contínuo, construído com a RoboCore BlackBoard Wisdom (ESP32). A caixa lembra o horário da dose, reconhece a abertura por gesto, recebe a confirmação da tomada pelo botão ou por duas palmas, controla o estoque e monitora as condições de armazenamento (temperatura, umidade, luz e inclinação). A placa envia estado e eventos pelo Wi-Fi diretamente ao Firebase Realtime Database. O familiar ou cuidador acompanha tudo em um painel web e recebe avisos pelo <img src="https://cdn.simpleicons.org/telegram/26A5E4" height="13" alt="Telegram" valign="middle" /> **Telegram**.
+
+---
+
+## 🖥️ Painel do cuidador
 
 Captura da aplicação com dados fictícios para a aula.
 
-![Painel com a última administração, estoque, cuidados com a caixa e linha do tempo](docs/Painel_Curupira_Med.png)
+<div align="center">
+  <img src="docs/Painel_Curupira_Med.png" alt="Painel com a última administração, estoque, cuidados com a caixa e linha do tempo" width="760" />
+</div>
 
-## Arquitetura
+---
+
+## 🧠 Arquitetura
 
 ```mermaid
 ---
@@ -48,7 +72,9 @@ graph TB
 
 Os dados ficam em `alertas/curupira_med/box_01/direto/`: `profile` (cadastro), `device` (última leitura), `telemetry` (histórico de leituras) e `events` (eventos da caixa). Detalhes em [docs/arquitetura.md](docs/arquitetura.md) e no [guia do Firebase direto](GUIA_FIREBASE_DIRETO.md).
 
-## Estrutura do repositório
+---
+
+## 🗂️ Estrutura do repositório
 
 | Caminho | Conteúdo |
 |---|---|
@@ -61,7 +87,9 @@ Os dados ficam em `alertas/curupira_med/box_01/direto/`: `profile` (cadastro), `
 | `docs/` | Especificação, arquitetura, roteiro de testes e imagens |
 | `entrega/` | Histórias de usuário, roteiro da apresentação e pinagem da placa |
 
-## Instalação
+---
+
+## ⚙️ Instalação
 
 Pré-requisitos:
 
@@ -80,7 +108,9 @@ $py  = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
 New-Item -ItemType Directory -Force data | Out-Null
 ```
 
-## Configuração
+---
+
+## 🔧 Configuração
 
 1. **Credenciais da placa.** Copie o modelo e preencha somente no seu computador. O arquivo `config.local.h` está no `.gitignore`.
 
@@ -104,7 +134,7 @@ New-Item -ItemType Directory -Force data | Out-Null
    Read-Host 'Credencial RTDB do painel' -AsSecureString | ConvertFrom-SecureString | Set-Content data/firebase-token.dpapi
    ```
 
-4. **Telegram (opcional).** Quem recebe os avisos deve ter iniciado a conversa com o bot.
+4. <img src="https://cdn.simpleicons.org/telegram/26A5E4" height="15" alt="Telegram" valign="middle" /> **Telegram (opcional).** Quem recebe os avisos deve ter iniciado a conversa com o bot.
 
    ```powershell
    Read-Host 'Token do bot' -AsSecureString | ConvertFrom-SecureString | Set-Content data/telegram-token.dpapi
@@ -115,7 +145,9 @@ New-Item -ItemType Directory -Force data | Out-Null
 
 Nenhuma senha, token ou chave fica no repositório. Se uma credencial vazar, revogue-a e gere outra.
 
-## Uso
+---
+
+## ▶️ Uso
 
 Inicie o painel e, opcionalmente, o bot, cada um em um terminal na raiz do projeto:
 
@@ -140,7 +172,17 @@ Na placa:
 
 O bar graph de 4 LEDs mostra o estoque em passos de 25% da capacidade cadastrada. No painel, o cuidador cadastra paciente, medicamento, horários, estoque, capacidade e limites, e acompanha a última administração, as administrações por dia e a linha do tempo de medicação e alertas.
 
-## Testes
+---
+
+## 🔌 Pinagem da Wisdom
+
+<div align="center">
+  <img src="entrega/wisdom-pinagem.png" alt="Pinagem da RoboCore BlackBoard Wisdom" width="560" />
+</div>
+
+---
+
+## 🧪 Testes
 
 O [roteiro de testes de bancada](docs/testes.md) traz os casos de aceitação, o procedimento e o resultado esperado. O teste automático de leitura compara o cadastro e o estoque do Firebase com o que a placa devolve:
 
@@ -148,7 +190,9 @@ O [roteiro de testes de bancada](docs/testes.md) traz os casos de aceitação, o
 & $py tools/verificar_painel.py
 ```
 
-## Limitações
+---
+
+## ⚠️ Limitações
 
 - Um medicamento por caixa. A confirmação é declarada pelo usuário: a caixa não confere o comprimido retirado.
 - Lembretes e limite diário dependem do relógio sincronizado por NTP. Sem sincronização, a abertura fica bloqueada.
@@ -160,7 +204,9 @@ O [roteiro de testes de bancada](docs/testes.md) traz os casos de aceitação, o
 - O sensor de som fornece um nível relativo, sem calibração em dB.
 - Temperatura medida pelo sensor da placa, que pode ser aquecido pela própria eletrônica.
 
-## Autores
+---
+
+## 👥 Autores
 
 - Albert Torres — asbt@cesar.school
 - Gilson — gsj2@cesar.school
@@ -168,11 +214,15 @@ O [roteiro de testes de bancada](docs/testes.md) traz os casos de aceitação, o
 - Rodrigo Carvalho — rcc@cesar.school
 - Silvio — srsf@cesar.school
 
-## Uso de IA generativa
+---
+
+## 🤖 Uso de IA generativa
 
 A equipe usou **ChatGPT/Codex** (OpenAI) e **Claude/Claude Code** (Anthropic) como apoio na ideação, no desenvolvimento do firmware e do painel, na revisão de código e na redação da documentação. Todo o conteúdo gerado foi revisado, testado na bancada e é de responsabilidade da equipe.
 
-## Documentos
+---
+
+## 📚 Documentos
 
 - [Especificação](docs/especifica%C3%A7%C3%A3o.md)
 - [Arquitetura e dados](docs/arquitetura.md)
