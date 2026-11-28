@@ -30,15 +30,16 @@ static void putCloud(QueueHandle_t q,const String& value,bool latest){
   else if(xQueueSend(q,&m,0)!=pdTRUE)dropped++;
 }
 static int requestJson(const String& url,const char* method,const String& data,String& response,String* etag=nullptr,const String& match=""){
-  WiFiClientSecure tls;tls.setCACert(firebaseRoots);tls.setHandshakeTimeout(5);
+  WiFiClientSecure tls;tls.setCACert(firebaseRoots);tls.setHandshakeTimeout(12);
   HTTPClient http;
   if(!http.begin(tls,url))return -1;
-  http.setTimeout(4500);http.setConnectTimeout(4500);
+  http.setTimeout(10000);http.setConnectTimeout(10000);
   http.addHeader("Content-Type","application/json");
   const char* keys[]={"ETag"};
   if(etag){http.collectHeaders(keys,1);http.addHeader("X-Firebase-ETag","true");}
   if(match.length())http.addHeader("if-match",match);
   int code=http.sendRequest(method,data);
+  if(code<0){char reason[120]={};int err=tls.lastError(reason,sizeof(reason));Serial.printf("RTDB transport=%d tls=%d %s rssi=%d\n",code,err,reason,WiFi.RSSI());}
   response=code>0?http.getString():String();
   if(etag)*etag=http.header("ETag");
   http.end();return code;

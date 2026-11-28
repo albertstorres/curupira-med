@@ -409,6 +409,9 @@ void handleBox(unsigned long now){
    clapsArmed=false;alarmSilenced=false;commandLid(true);servoTestAt=now;Serial.println("SERVO_TEST_OPEN");
  }
  if(!servoTest && swipe && !waiting){
+   #if CURUPIRA_DIRECT
+   if(saldoVisor<0)return; // Wait for the first authenticated profile before opening a real withdrawal.
+   #endif
    if(!dayKey || dailyCount>=dailyLimit){limitAt=millis();event(dayKey?"daily_limit":"clock_pending",newId(),"wisdom_schedule");return;}
    clapsArmed=false;alarmSilenced=false; confirmou=false; waiting=true; active=true; late=false; openedAt=now; occurrence=newId();
    commandLid(true);
