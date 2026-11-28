@@ -239,14 +239,17 @@ class Dashboard(BaseHTTPRequestHandler):
                 return self.send_error(400)
             if payload.get("previous") != config.get("quantity"):
                 return self.send_error(409)
-            new = dict(config,dailyFrequency=frequency,fixedTimes=fixed,times=sorted(times),patient=patient,name=name,limit=limit,quantity=quantity,minimum=minimum)
+            capacity, light_limit = payload.get("capacity"),payload.get("lightLimit")
+            if type(capacity) is not int or not max(1,quantity)<=capacity<=1000000 or type(light_limit) is not int or not 0<=light_limit<=65535:
+                return self.send_error(400)
+            new = dict(config,capacity=capacity,lightLimit=light_limit,dailyFrequency=frequency,fixedTimes=fixed,times=sorted(times),patient=patient,name=name,limit=limit,quantity=quantity,minimum=minimum)
             if "offset" not in new:
                 new.update(offset=history_path.stat().st_size if history_path.exists() else 0,counted=[])
             temp = config_path.with_suffix(".tmp")
             temp.write_text(json.dumps(new),encoding="utf8")
             temp.replace(config_path)
             if config != new:
-                public_fields = {k:new.get(k) for k in ("name","patient","limit","quantity","minimum","dailyFrequency","fixedTimes","times")}
+                public_fields = {k:new.get(k) for k in ("name","patient","limit","quantity","minimum","dailyFrequency","fixedTimes","times","capacity","lightLimit")}
                 public_fields["at"] = round(time.time()*1000)
                 with archive_sources["cadastros"].open("a",encoding="utf8") as journal:
                     print(json.dumps(public_fields),file=journal)
@@ -280,7 +283,7 @@ class Dashboard(BaseHTTPRequestHandler):
                     with thermal_history.open(encoding="utf8") as rows:
                         events.extend(json.loads(row) for row in deque(rows,maxlen=100))
                 events.sort(key=lambda e: e.get("at") or __import__("datetime").datetime.fromisoformat(e["receivedAt"]).timestamp()*1000,reverse=True)
-                body = json.dumps(dict(device=device,online=time.time()-seen<15,seen=seen,events=events[:100],config={k:config.get(k) for k in ("patient","name","limit","quantity","minimum","dailyFrequency","fixedTimes","times")},thermal=thermal)).encode()
+                body = json.dumps(dict(device=device,online=time.time()-seen<15,seen=seen,events=events[:100],config={k:config.get(k) for k in ("patient","name","limit","quantity","minimum","dailyFrequency","fixedTimes","times","capacity","lightLimit")},thermal=thermal)).encode()
             if self.path == "/api/wisdom":
                 view = dict(cloud_view) if cloud_view is not None else json.loads(body)
                 view["cloud"] = cloud_message
@@ -297,6 +300,7 @@ class Dashboard(BaseHTTPRequestHandler):
 
 threading.Thread(target=firebase_sync,daemon=True).start()
 ThreadingHTTPServer(("127.0.0.1", 8765), Dashboard).serve_forever()
+
 
 
 

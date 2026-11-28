@@ -13,3 +13,5 @@ Protótipo acadêmico para um medicamento. A BlackBoard Wisdom registra a abertu
 
 - [História do usuário e arquitetura](entrega/Curupira_Med_Case.pdf)
 - [Roteiro da apresentação](entrega/Curupira_Med_Final_Roteiro.pdf)
+
+[Histórias dos sensores e do SOS manual](entrega/Historias_dos_sensores.txt)

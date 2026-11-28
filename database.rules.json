@@ -1,0 +1,7 @@
+{"rules":{
+ "$outro":{".read":"$outro !== 'alertas' && now < 1798340400000",".write":"$outro !== 'alertas' && now < 1798340400000"},
+ "alertas":{
+   "$irmao":{".read":"$irmao !== 'curupira_med' && now < 1798340400000",".write":"$irmao !== 'curupira_med' && now < 1798340400000"},
+   "curupira_med":{".read":"auth != null && auth.token.curupira_box === 'box_01'",".write":"auth != null && auth.token.curupira_box === 'box_01'"}
+ }
+}}
