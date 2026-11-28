@@ -176,7 +176,7 @@ el("form").onsubmit=async event=>{
 };
 async function update(){try{
  const response=await fetch("/api/wisdom");if(!response.ok)throw Error();const s=await response.json(), d=s.device;
- el("link").textContent=(s.online?"USB conectado":"Sem sinal recente da placa")+(s.seen?" · Última leitura às "+new Date(s.seen*1000).toLocaleTimeString("pt-BR"):"");
+ el("link").textContent=(s.online?(s.transport==="firebase"?"Wisdom conectada por Wi-Fi":"USB conectado"):"Sem sinal recente da placa")+(s.seen?" · Última leitura às "+new Date(s.seen*1000).toLocaleTimeString("pt-BR"):"");
  el("cloud").textContent=s.cloud||"Dados locais da Wisdom";
  const hour=Number(brasiliaHour.format(new Date()));
  const period=hour>=5&&hour<12?"Bom dia":hour>=12&&hour<18?"Boa tarde":"Boa noite";

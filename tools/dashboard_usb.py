@@ -79,7 +79,8 @@ def follow_temperature():
                     print(json.dumps(entry),file=out)
             thermal.update(mean=mean,high=high,count=len(samples))
 
-threading.Thread(target=follow_temperature,daemon=True).start()
+DIRECT=os.environ.get("CURUPIRA_TRANSPORT")=="firebase"
+if not DIRECT:threading.Thread(target=follow_temperature,daemon=True).start()
 
 cloud_view = None
 cloud_message = "Dados locais · Firebase aguardando conexão"
@@ -235,6 +236,51 @@ def serve_mobile():
     threading.Thread(target=check_routes,daemon=True).start()
     server.serve_forever()
 
+def project_notifications(view):
+    # The existing Telegram sender tails these local files; its source is now RTDB.
+    # Keep the USB history for the previous period, and append only new cloud IDs.
+    if not hasattr(project_notifications,"known"):
+        known=set()
+        if history_path.exists():
+            for line in history_path.read_text(encoding="utf8").splitlines():
+                try:known.add(json.loads(line).get("id"))
+                except ValueError:pass
+        project_notifications.known=known
+    known=project_notifications.known
+    events=[e for e in reversed(view["events"]) if e.get("id") and e["id"] not in known]
+    cp=view["config"]
+    if not cp.get("name"):return
+    counted=set(config.get("counted",[]))
+    for e in events:
+        if e["type"]=="patient_confirmed":counted.add(e["id"])
+    new=dict(config,**cp)
+    new["counted"]=sorted(counted)
+    if new!=config:persist(new)
+    if events:
+        with history_path.open("a",encoding="utf8") as journal:
+            for e in events:
+                print(json.dumps(e,ensure_ascii=False),file=journal)
+                known.add(e["id"])
+
+def read_direct():
+    global cloud_view
+    import firebase_direct
+    baseline=None
+    while True:
+        try:
+            if baseline is None:
+                firebase_direct.seed()
+                baseline=firebase_direct.rest("painel")[0] or {}
+            view=firebase_direct.snapshot(baseline)
+            with lock:
+                project_notifications(view)
+                cloud_view=view
+        except (OSError,ValueError,KeyError):
+            with lock:
+                if cloud_view:
+                    cloud_view=dict(cloud_view,online=False,cloud="Firebase indisponível · última leitura")
+        time.sleep(1)
+
 class Dashboard(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/medicamento":
@@ -267,16 +313,25 @@ class Dashboard(BaseHTTPRequestHandler):
         except (TypeError,ValueError,KeyError,AttributeError):
             return self.send_error(400)
         with lock:
-            update_inventory()
+            if not DIRECT:update_inventory()
             quantity, minimum = payload.get("quantity"), payload.get("minimum")
             if any(type(v) is not int or v < 0 or v > 1000000 for v in (quantity,minimum)):
                 return self.send_error(400)
-            if payload.get("previous") != config.get("quantity"):
+            if not DIRECT and payload.get("previous") != config.get("quantity"):
                 return self.send_error(409)
             capacity, light_limit = payload.get("capacity"),payload.get("lightLimit")
             if type(capacity) is not int or not max(1,quantity)<=capacity<=1000000 or type(light_limit) is not int or not 0<=light_limit<=65535:
                 return self.send_error(400)
             new = dict(config,capacity=capacity,lightLimit=light_limit,dailyFrequency=frequency,fixedTimes=fixed,times=sorted(times),patient=patient,name=name,limit=limit,quantity=quantity,minimum=minimum)
+            if DIRECT:
+                import firebase_direct
+                try:
+                    if not firebase_direct.save_profile(new,payload.get("previous")):
+                        return self.send_error(409)
+                except (OSError,ValueError,KeyError):
+                    return self.send_error(503)
+                self.send_response(204);self.end_headers()
+                return
             if "offset" not in new:
                 new.update(offset=history_path.stat().st_size if history_path.exists() else 0,counted=[])
             temp = config_path.with_suffix(".tmp")
@@ -306,6 +361,11 @@ class Dashboard(BaseHTTPRequestHandler):
         elif self.path == "/":
             body = (ROOT / "dist" / "wisdom-local.html").read_bytes()
             mime = "text/html; charset=utf-8"
+        elif DIRECT and self.path in ("/api/wisdom","/api/local"):
+            with lock:
+                if cloud_view is None:return self.send_error(503)
+                body=json.dumps(cloud_view).encode()
+            mime="application/json"
         elif self.path in ("/api/wisdom","/api/local"):
             snapshot = DATA / "wisdom-estado.json"
             try:
@@ -386,7 +446,7 @@ class MobileDashboard(Dashboard):
                     pass
 
 threading.Thread(target=serve_mobile,daemon=True).start()
-threading.Thread(target=firebase_sync,daemon=True).start()
+threading.Thread(target=read_direct if DIRECT else firebase_sync,daemon=True).start()
 ThreadingHTTPServer(("127.0.0.1", 8765), Dashboard).serve_forever()
 
 

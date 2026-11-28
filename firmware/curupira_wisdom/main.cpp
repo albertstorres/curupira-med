@@ -34,6 +34,9 @@ int revision=0,graceSeconds=30,lastDay=0;
 unsigned long started=0,ackAt=0,nearAt=0,farAt=0,highAt=0,lastSensor=0,lastClimate=0,lastStatus=0,lastMqtt=0,lastPublish=0,sequence=0;
 String queueBody[16],queueId[16];int head=0,count=0,dropped=0;
 bool synced(){return time(nullptr)>1700000000;}
+#if CURUPIRA_DIRECT
+#include "firebase_direct.h"
+#endif
 String newId(){return bootId+"-"+String(++sequence);}
 uint8_t accelAddress=0;
 bool accelValid=false, havePrevious=false, noiseActive=false, movedRecently=false;
@@ -51,6 +54,9 @@ void event(const char* type,const String& occurrenceId,const char* source="wisdo
  if(!strcmp(type,"noise_high"))d["soundRaw"]=soundLevel;
  if(!strcmp(type,"light_high")||!strcmp(type,"light_normal"))d["lightRaw"]=lightRaw;
  String body;serializeJson(d,body);Serial.println(body);
+ #if CURUPIRA_DIRECT
+ putCloud(eventQ,body,false);return;
+ #endif
  if(count==16){dropped++;Serial.println("Fila cheia: evento apenas no serial.");return;}
  int pos=(head+count)%16;queueBody[pos]=body;queueId[pos]=id;count++;
 }
@@ -166,6 +172,10 @@ void setup(){
  Serial.println("Azul: pronto ou aguardando. Vermelho: confirmacao atrasada.");
  if(String(CURUPIRA_WIFI_SSID)!="SUA_REDE"){WiFi.mode(WIFI_STA);WiFi.setAutoReconnect(true);WiFi.begin(CURUPIRA_WIFI_SSID,CURUPIRA_WIFI_PASSWORD);configTime(-10800,0,"pool.ntp.org","time.google.com");}
  else Serial.println("Wi-Fi nao configurado: demonstracao local pelo serial disponivel.");
+ #if CURUPIRA_DIRECT
+ eventQ=xQueueCreate(12,sizeof(CloudMessage));statusQ=xQueueCreate(1,sizeof(CloudMessage));profileQ=xQueueCreate(1,sizeof(CloudMessage));
+ if(eventQ && statusQ && profileQ)xTaskCreate(firebaseWorker,"firebase",18432,nullptr,1,nullptr);
+ #endif
  mqtt.setServer(CURUPIRA_MQTT_HOST,CURUPIRA_MQTT_PORT);mqtt.setBufferSize(2048);mqtt.setSocketTimeout(1);mqtt.setCallback(receive);
 }
 bool waiting=false, buttonStable=true, buttonRaw=true;
@@ -323,8 +333,29 @@ void handleBox(unsigned long now){
 }
 void loop(){
  unsigned long now=millis();
+ #if CURUPIRA_DIRECT
+ static CloudMessage update;
+ if(profileQ && xQueueReceive(profileQ,&update,0)==pdTRUE){
+   JsonDocument p;
+   if(!deserializeJson(p,update.text) && p["quantity"].is<int>()){
+     pacienteVisor=p["patient"]|"";
+     nomeVisor=p["name"]|"Medicamento";label=nomeVisor;
+     saldoVisor=p["quantity"];capacity=p["capacity"]|0;
+     estoqueBaixo=saldoVisor<=(p["minimum"]|0);
+     lightLimit=p["lightLimit"]|0;temperatureMax=p["limit"]|NAN;
+     reminderSlots=p["dailyFrequency"]|1;
+     dailyLimit=label.equalsIgnoreCase("Losartana")?4:reminderSlots;
+     firstMinute=-1;
+     if(reminderSlots==2)firstMinute=360;
+     else if(p["fixedTimes"]==true){
+       String hm=p["times"][0]|"";if(hm.length()==5)firstMinute=hm.substring(0,2).toInt()*60+hm.substring(3).toInt();
+     }
+   }
+ }
+ #else
  if(WiFi.status()==WL_CONNECTED&&!mqtt.connected()&&now-lastMqtt>=5000){lastMqtt=now;if(mqtt.connect(bootId.c_str())){mqtt.subscribe("curupira/box-01/config",1);mqtt.subscribe("curupira/box-01/command",1);mqtt.subscribe("curupira/box-01/ack",1);Serial.println("MQTT conectado");}}
  mqtt.loop();
+ #endif
  sampleEnvironment(now);sampleLight(now);
  if(now-lastSensor>=15){lastSensor=now;int slider=analogRead(POT_PIN);sliderPercent=map(slider,0,4095,0,100);// Require a deliberate low-to-high movement, including after boot.
   if(sliderPercent<=20){emergencyArmed=true;emergencyRaised=false;}
@@ -385,6 +416,7 @@ void loop(){
  }
  if(synced()&&enabled&&scheduleTime.length()){time_t stamp=time(nullptr);struct tm tmNow;localtime_r(&stamp,&tmNow);int day=(tmNow.tm_year+1900)*10000+(tmNow.tm_mon+1)*100+tmNow.tm_mday;char hm[6];snprintf(hm,sizeof(hm),"%02d:%02d",tmNow.tm_hour,tmNow.tm_min);if(scheduleTime==hm&&lastDay!=day){lastDay=day;prefs.putInt("lastDay",day);startReminder();}}
  if(late)rgb(255,0,0);else if(routineDue&&!waiting)rgb(0,0,(now/450)%2?255:0);else rgb(0,0,255);
+ #if !CURUPIRA_DIRECT
  while(Serial.available()){
    char ch=Serial.read();
    if(ch==10){
@@ -412,9 +444,22 @@ void loop(){
    }else if(ch!=13 && clockInput.length()<90)clockInput+=ch;
  }
  if(mqtt.connected()&&count&&now-lastPublish>=2000){lastPublish=now;mqtt.publish("curupira/box-01/event",queueBody[head].c_str());}
+ #endif
  if(now-lastStatus>=5000){lastStatus=now;JsonDocument d;d["deviceId"]="box-01";d["profile"]="wisdom_single";d["visorOk"]=visorOk;d["nomeVisor"]=nomeVisor;d["pacienteVisor"]=pacienteVisor;d["saldoVisor"]=saldoVisor;d["dailyCount"]=dailyCount;d["dailyLimit"]=dailyLimit;d["clockSynced"]=synced();d["configRevision"]=revision;d["queueDropped"]=dropped;d["temperatureSimulated"]=false;d["apdsOk"]=apdsOk;d["htuOk"]=htuOk;d["proximity"]=proximity;d["proximityPeak"]=proximityPeak;proximityPeak=0;if(lastLightAt && now-lastLightAt<2000)d["lightRaw"]=lightRaw;else d["lightRaw"]=nullptr;d["brightAlert"]=brightAlert;d["soundRaw"]=soundLevel;d["clapPulses"]=clapPulses;d["clapPeak"]=clapPeak;clapPeak=0;d["sliderPercent"]=sliderPercent;d["emergencyRaised"]=emergencyRaised;d["noiseActive"]=noiseActive;d["movedRecently"]=movedRecently;d["accelOk"]=accelValid;if(accelValid){d["tiltDegrees"]=tiltDegrees;d["tiltAlert"]=tiltAlert;d["ax"]=axes[0];d["ay"]=axes[1];d["az"]=axes[2];}d["stockBars"]=stockBars;if(capacity>0 && saldoVisor>=0)d["stockPercent"]=min(100.0f,100.0f*saldoVisor/capacity);d["capacity"]=capacity;d["lightLimit"]=lightLimit;d["brightness"]=brightness;d["rgbInverted"]=rgbInverted;d["reminderActive"]=active;d["late"]=late;
   if(isfinite(temperature))d["temperatureC"]=temperature;else d["temperatureC"]=nullptr;if(isfinite(humidity))d["humidityPct"]=humidity;else d["humidityPct"]=nullptr;
-  String payload;serializeJson(d,payload);Serial.println(payload);if(mqtt.connected())mqtt.publish("curupira/box-01/status",payload.c_str());
+  #if CURUPIRA_DIRECT
+  static float readings[12]={};static int pos=0;
+  readings[pos++%12]=isfinite(temperature)?temperature:NAN;
+  float total=0;int valid=0;
+  for(int i=0;i<min(pos,12);i++)if(isfinite(readings[i])){total+=readings[i];valid++;}
+  if(valid){d["temperatureMean"]=total/valid;d["temperatureHigh"]=isfinite(temperatureMax)&&total/valid>temperatureMax;}
+  #endif
+  String payload;serializeJson(d,payload);Serial.println(payload);
+#if CURUPIRA_DIRECT
+  putCloud(statusQ,payload,true);
+#else
+  if(mqtt.connected())mqtt.publish("curupira/box-01/status",payload.c_str());
+#endif
  }
  delay(5);
 }

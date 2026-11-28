@@ -89,6 +89,8 @@ def run():
                             if cfg.get("quantity") is not None and event["id"] not in cfg.get("counted",[]):
                                 break
                             notice("Tomada confirmada pelo paciente.", event)
+                        elif kind=="temperature_high":
+                            notice("Temperatura acima do limite cadastrado. Verifique a caixa.", event)
                         elif kind=="thermal_alert":
                             notice(f"Temperatura média de {event['mean']:.1f} °C, acima do limite de {event['limit']:g} °C.", event)
                         elif kind=="noise_high":
