@@ -56,6 +56,7 @@ static bool loginDevice(){
 }
 static int db(const String& path,const char* method,const String& data,String& result,String* etag=nullptr,const String& match=""){
   int code=requestJson((path.length()?firebaseRoot+path:firebaseRoot.substring(0,firebaseRoot.length()-1))+".json?auth="+idToken,method,data,result,etag,match);
+  if(code!=200){static unsigned long lastError=0;if(!lastError || millis()-lastError>10000){Serial.printf("RTDB %s status=%d heap=%u\n",method,code,ESP.getFreeHeap());lastError=millis();}}
   if(code==401)idToken="";return code;
 }
 static bool publishEvent(const CloudMessage& m){
@@ -86,7 +87,7 @@ static void firebaseWorker(void*){
       String reply;
       if(xQueuePeek(eventQ,&m,0)==pdTRUE){
         if(publishEvent(m))xQueueReceive(eventQ,&m,0);
-        else {vTaskDelay(pdMS_TO_TICKS(1000));continue;}
+        else vTaskDelay(pdMS_TO_TICKS(1000));
       }
       if(!lastProfile||millis()-lastProfile>=4000){
         if(db("profile","GET","",reply)==200 && reply.startsWith("{"))putCloud(profileQ,reply,true);
