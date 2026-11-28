@@ -22,7 +22,7 @@ uint32_t ultimaTela=0;
 constexpr int SDA_PIN=21,SCL_PIN=22,RED_PIN=19,GREEN_PIN=23,BLUE_PIN=18,POT_PIN=39;
 // Ajustavel apos o teste visual: i alterna a polaridade e salva em NVS.
 bool rgbInverted=false;
-constexpr uint8_t NEAR_LEVEL=45,FAR_LEVEL=20;
+constexpr uint8_t NEAR_LEVEL=22,FAR_LEVEL=15;
 WiFiClient wifi; PubSubClient mqtt(wifi); Preferences prefs;
 Adafruit_APDS9960 apds; Adafruit_HTU21DF htu;
 bool apdsOk=false,htuOk=false,armed=false,active=false,late=false,ackShown=false;
@@ -42,7 +42,7 @@ unsigned long tiltSince=0;
 float tiltDegrees=0;
 float axes[3]={0,0,0};
 bool emergencyArmed=false, emergencyRaised=false;
-unsigned long emergencyHighSince=0;
+unsigned long emergencyHighSince=0,gestureMotionAt=0;
 int soundLevel=0, sliderPercent=0;
 void event(const char* type,const String& occurrenceId,const char* source="wisdom_sensor"){
  JsonDocument d;String id=newId();d["version"]=2;d["id"]=id;d["deviceId"]="box-01";d["occurrenceId"]=occurrenceId.length()?occurrenceId:id;d["type"]=type;d["slot"]=1;d["label"]=label;if(String(type)=="patient_confirmed")d["quantityTaken"]=1;d["simulated"]=false;d["source"]=source;d["at"]=synced()?(int64_t)time(nullptr)*1000:0;
@@ -91,7 +91,7 @@ void sampleLight(unsigned long now){
  if(!lastLightAt || now-lastLightAt>=2000)brightSince=0;
  lastLightAt=now;
 }
-bool readAccel(uint8_t addr,uint8_t reg,uint8_t *values,uint8_t count){
+bool readRegisters(uint8_t addr,uint8_t reg,uint8_t *values,uint8_t count){
  Wire.beginTransmission(addr);Wire.write(reg);
  if(Wire.endTransmission(false)!=0 || Wire.requestFrom(addr,count)!=count)return false;
  for(uint8_t i=0;i<count;i++)values[i]=Wire.read();
@@ -100,7 +100,7 @@ bool readAccel(uint8_t addr,uint8_t reg,uint8_t *values,uint8_t count){
 void initAccel(){
  for(uint8_t address:{0x1c,0x1d}){
    uint8_t id=0;
-   if(!readAccel(address,0x0d,&id,1)||id!=0x2a)continue;
+   if(!readRegisters(address,0x0d,&id,1)||id!=0x2a)continue;
    Wire.beginTransmission(address);Wire.write(0x2a);Wire.write(0x21);
    if(Wire.endTransmission()==0)accelAddress=address;
    break;
@@ -118,7 +118,7 @@ void sampleEnvironment(unsigned long now){
  }
  if(!accelAddress || now-lastAccel<50)return;
  lastAccel=now;uint8_t bytes[6];
- accelValid=readAccel(accelAddress,1,bytes,6);
+ accelValid=readRegisters(accelAddress,1,bytes,6);
  if(!accelValid){havePrevious=false;tiltSince=0;return;}
  float delta=0;
  for(int i=0;i<3;i++){
@@ -142,6 +142,7 @@ void sampleEnvironment(unsigned long now){
    }
  }else tiltSince=0;
  if(havePrevious && delta>0.09f){
+   gestureMotionAt=now;
    if(!movedRecently)event("box_moved",newId(),"wisdom_accel");
    movedRecently=true;lastMovement=now;
  }else if(now-lastMovement>=5000)movedRecently=false;
@@ -161,7 +162,7 @@ void setup(){
  apdsOk=apds.begin();if(apdsOk){apds.setADCIntegrationTime(50);apds.setProxGain(APDS9960_PGAIN_4X);apds.setProxPulse(APDS9960_PPULSELEN_16US,16);apds.setLED(APDS9960_LEDDRIVE_100MA,APDS9960_LEDBOOST_100PCNT);apds.enableProximity(true);apds.enableColor(true);apds.enableGesture(false);}
  htuOk=htu.begin(&Wire);
  Serial.printf("Curupira Med - Wisdom - 1 medicamento\nAPDS9960: %s | HTU21D: %s\n",apdsOk?"OK":"FALHA",htuOk?"OK":"FALHA");
- Serial.println("Gesto: abertura. Botao D27: confirmacao. Prazo: 20 segundos.");
+ Serial.println("Gesto direita para esquerda: abertura. Botao D27: confirmacao. Prazo: 20 segundos.");
  Serial.println("Azul: pronto ou aguardando. Vermelho: confirmacao atrasada.");
  if(String(CURUPIRA_WIFI_SSID)!="SUA_REDE"){WiFi.mode(WIFI_STA);WiFi.setAutoReconnect(true);WiFi.begin(CURUPIRA_WIFI_SSID,CURUPIRA_WIFI_PASSWORD);configTime(-10800,0,"pool.ntp.org","time.google.com");}
  else Serial.println("Wi-Fi nao configurado: demonstracao local pelo serial disponivel.");
@@ -209,22 +210,112 @@ void updateDay(){
    }
  }
 }
+// Proximity starts a bounded optical capture. Only a horizontal LEFT
+// sequence from the four gesture photodiodes can open a medication cycle.
+bool leftSwipe(unsigned long now){
+ static bool capturing=false, ready=false;
+ static unsigned long startedAt=0;
+ static int positiveSamples=0,negativeSamples=0;
+ static bool beganOnRight=false;
+ const bool stable=accelValid && (!gestureMotionAt || now-gestureMotionAt>=350) &&
+                   !tiltAlert && tiltDegrees<30 && axes[2]>0.75f && axes[2]<1.2f;
+ if(!capturing){
+   if(proximity<=FAR_LEVEL)ready=true;
+   if(!apdsOk || !ready || proximity<NEAR_LEVEL || !stable)return false;
+   ready=false;
+   apds.enableGesture(true);
+   capturing=true;startedAt=now;
+   positiveSamples=negativeSamples=0;beganOnRight=false;
+ }
+ bool left=false, finished=!stable || now-startedAt>=850;
+ uint8_t level=0;
+ if(!finished && readRegisters(0x39,0xae,&level,1)){
+   // Normalize channel imbalance so a more distant hand can still register.
+   uint8_t samples[32];
+   for(int remaining=min((int)level,32);remaining>0 && !finished;){
+     int count=min(remaining,8);
+     if(!readRegisters(0x39,0xfc,samples,count*4))break;
+     remaining-=count;
+     for(int i=0;i<count*4;i+=4){
+       int sum=samples[i+2]+samples[i+3];
+       if(sum<24)continue;
+       int horizontal=100*(int(samples[i+2])-samples[i+3])/sum;
+       int vertical=100*(int(samples[i])-samples[i+1])/max(1,int(samples[i])+samples[i+1]);
+       if(abs(horizontal)<8 || abs(vertical)>abs(horizontal)+4)continue;
+       if(horizontal>0){
+         if(!beganOnRight && negativeSamples>=2){finished=true;break;}
+         if(++positiveSamples>=2)beganOnRight=true;
+         negativeSamples=0;
+       }else if(++negativeSamples>=2 && beganOnRight){
+         left=true;finished=true;break;
+       }
+     }
+   }
+ }
+ if(finished){apds.enableGesture(false);capturing=false;}
+ return left;
+}
+// Recognize two short acoustic bursts separated by quiet. Reset on each opening.
+unsigned clapPulses=0;
+int clapPeak=0;
+bool doubleClap(unsigned long now){
+ static unsigned long quietSince=0,burstAt=0,firstClap=0;
+ static bool ready=false;
+ if(!waiting || now-openedAt<250 || (now-openedAt>=19800 && now-openedAt<21000)){
+   quietSince=burstAt=firstClap=0;ready=false;return false;
+ }
+ // Capture a short continuous ADC window, independent of the OLED and loop delay.
+ int low=4095,high=0;
+ unsigned long start=micros();
+ do{
+   int value=analogRead(36);
+   low=min(low,value);high=max(high,value);
+ }while(micros()-start<4000);
+ int amplitude=high-low;
+ clapPeak=max(clapPeak,amplitude);
+ if(firstClap && now-firstClap>950)firstClap=0;
+ if(amplitude>=1050){
+   if(ready && !burstAt)burstAt=now;
+   ready=false;quietSince=0;
+ }else if(amplitude<650){
+   if(!quietSince)quietSince=now;
+   if(burstAt){
+     unsigned long onset=burstAt;
+     burstAt=0;
+     if(now-onset<=145){
+       clapPulses++;
+       if(firstClap && onset-firstClap>=160 && onset-firstClap<=950){
+         firstClap=0;return true;
+       }
+       firstClap=onset;
+     }else firstClap=0;
+   }
+   if(now-quietSince>=45)ready=true;
+ }else quietSince=0;
+ return false;
+}
 void handleBox(unsigned long now){
- // Detect one hand pass by proximity without waiting inside the gesture engine.
- static bool handNear=false;
- bool handPassed=apdsOk && handNear && proximity<=FAR_LEVEL;
- if(proximity>=NEAR_LEVEL)handNear=true;
- if(handPassed)handNear=false;
- if(handPassed && !waiting){
+ if(leftSwipe(now) && !waiting){
    if(!dayKey || dailyCount>=dailyLimit){limitAt=millis();event(dayKey?"daily_limit":"clock_pending",newId(),"wisdom_schedule");return;}
    confirmou=false; waiting=true; active=true; late=false; openedAt=now; occurrence=newId();
    event("box_open",occurrence,"wisdom_gesture");
  }
  bool raw=digitalRead(27);
  if(raw!=buttonRaw){buttonRaw=raw;buttonChanged=now;}
+ bool pressed=false;
  if(raw!=buttonStable && millis()-buttonChanged>=40){
    buttonStable=raw;
-   if(!raw && waiting){if(!dayKey || dailyCount>=dailyLimit || !saveDay(dailyCount+1,remindedMask)){waiting=false;active=false;late=false;limitAt=millis();return;}routineDue=false;confirmou=true;ackAt=millis();if(saldoVisor>0)saldoVisor--;event("patient_confirmed",occurrence,"wisdom_button");waiting=false;active=false;late=false;}
+   pressed=!raw;
+ }
+ bool clapped=doubleClap(now);
+ if(waiting && (pressed || clapped)){
+   if(!dayKey || dailyCount>=dailyLimit || !saveDay(dailyCount+1,remindedMask)){
+     waiting=false;active=false;late=false;limitAt=millis();return;
+   }
+   routineDue=false;confirmou=true;ackAt=millis();
+   if(saldoVisor>0)saldoVisor--;
+   event("patient_confirmed",occurrence,pressed?"wisdom_button":"wisdom_claps");
+   waiting=false;active=false;late=false;
  }
  if(waiting && !late && millis()-openedAt>=20000UL){
    late=true; event("late",occurrence,"wisdom_confirmation_timeout");
@@ -235,7 +326,7 @@ void loop(){
  if(WiFi.status()==WL_CONNECTED&&!mqtt.connected()&&now-lastMqtt>=5000){lastMqtt=now;if(mqtt.connect(bootId.c_str())){mqtt.subscribe("curupira/box-01/config",1);mqtt.subscribe("curupira/box-01/command",1);mqtt.subscribe("curupira/box-01/ack",1);Serial.println("MQTT conectado");}}
  mqtt.loop();
  sampleEnvironment(now);sampleLight(now);
- if(now-lastSensor>=50){lastSensor=now;int slider=analogRead(POT_PIN);sliderPercent=map(slider,0,4095,0,100);// Require a deliberate low-to-high movement, including after boot.
+ if(now-lastSensor>=15){lastSensor=now;int slider=analogRead(POT_PIN);sliderPercent=map(slider,0,4095,0,100);// Require a deliberate low-to-high movement, including after boot.
   if(sliderPercent<=20){emergencyArmed=true;emergencyRaised=false;}
   if(emergencyArmed && sliderPercent>=90){
     if(!emergencyHighSince)emergencyHighSince=now;
@@ -265,7 +356,7 @@ void loop(){
    if(late){visor.cp437(true);visor.setTextSize(2);visor.print("ATEN");visor.write(128);visor.print("A");visor.print("O");visor.drawPixel(62,0,SSD1306_WHITE);visor.drawPixel(63,0,SSD1306_WHITE);visor.println();visor.setTextSize(1);}
    if(waiting){
      if(!late)visor.println("Caixa aberta");
-     visor.println(late?"Prazo esgotado":"Pressione o botao");
+     visor.println(late?"Prazo esgotado":"Botao ou 2 palmas");
      if(!late)visor.printf("Restam %lu s",(20000UL-min(20000UL,millis()-openedAt)+999)/1000);
    }else if(confirmou){
      visor.println("Tomada informada");
@@ -321,7 +412,7 @@ void loop(){
    }else if(ch!=13 && clockInput.length()<90)clockInput+=ch;
  }
  if(mqtt.connected()&&count&&now-lastPublish>=2000){lastPublish=now;mqtt.publish("curupira/box-01/event",queueBody[head].c_str());}
- if(now-lastStatus>=5000){lastStatus=now;JsonDocument d;d["deviceId"]="box-01";d["profile"]="wisdom_single";d["visorOk"]=visorOk;d["nomeVisor"]=nomeVisor;d["pacienteVisor"]=pacienteVisor;d["saldoVisor"]=saldoVisor;d["dailyCount"]=dailyCount;d["dailyLimit"]=dailyLimit;d["clockSynced"]=synced();d["configRevision"]=revision;d["queueDropped"]=dropped;d["temperatureSimulated"]=false;d["apdsOk"]=apdsOk;d["htuOk"]=htuOk;d["proximity"]=proximity;d["proximityPeak"]=proximityPeak;proximityPeak=0;if(lastLightAt && now-lastLightAt<2000)d["lightRaw"]=lightRaw;else d["lightRaw"]=nullptr;d["brightAlert"]=brightAlert;d["soundRaw"]=soundLevel;d["sliderPercent"]=sliderPercent;d["emergencyRaised"]=emergencyRaised;d["noiseActive"]=noiseActive;d["movedRecently"]=movedRecently;d["accelOk"]=accelValid;if(accelValid){d["tiltDegrees"]=tiltDegrees;d["tiltAlert"]=tiltAlert;d["ax"]=axes[0];d["ay"]=axes[1];d["az"]=axes[2];}d["stockBars"]=stockBars;if(capacity>0 && saldoVisor>=0)d["stockPercent"]=min(100.0f,100.0f*saldoVisor/capacity);d["capacity"]=capacity;d["lightLimit"]=lightLimit;d["brightness"]=brightness;d["rgbInverted"]=rgbInverted;d["reminderActive"]=active;d["late"]=late;
+ if(now-lastStatus>=5000){lastStatus=now;JsonDocument d;d["deviceId"]="box-01";d["profile"]="wisdom_single";d["visorOk"]=visorOk;d["nomeVisor"]=nomeVisor;d["pacienteVisor"]=pacienteVisor;d["saldoVisor"]=saldoVisor;d["dailyCount"]=dailyCount;d["dailyLimit"]=dailyLimit;d["clockSynced"]=synced();d["configRevision"]=revision;d["queueDropped"]=dropped;d["temperatureSimulated"]=false;d["apdsOk"]=apdsOk;d["htuOk"]=htuOk;d["proximity"]=proximity;d["proximityPeak"]=proximityPeak;proximityPeak=0;if(lastLightAt && now-lastLightAt<2000)d["lightRaw"]=lightRaw;else d["lightRaw"]=nullptr;d["brightAlert"]=brightAlert;d["soundRaw"]=soundLevel;d["clapPulses"]=clapPulses;d["clapPeak"]=clapPeak;clapPeak=0;d["sliderPercent"]=sliderPercent;d["emergencyRaised"]=emergencyRaised;d["noiseActive"]=noiseActive;d["movedRecently"]=movedRecently;d["accelOk"]=accelValid;if(accelValid){d["tiltDegrees"]=tiltDegrees;d["tiltAlert"]=tiltAlert;d["ax"]=axes[0];d["ay"]=axes[1];d["az"]=axes[2];}d["stockBars"]=stockBars;if(capacity>0 && saldoVisor>=0)d["stockPercent"]=min(100.0f,100.0f*saldoVisor/capacity);d["capacity"]=capacity;d["lightLimit"]=lightLimit;d["brightness"]=brightness;d["rgbInverted"]=rgbInverted;d["reminderActive"]=active;d["late"]=late;
   if(isfinite(temperature))d["temperatureC"]=temperature;else d["temperatureC"]=nullptr;if(isfinite(humidity))d["humidityPct"]=humidity;else d["humidityPct"]=nullptr;
   String payload;serializeJson(d,payload);Serial.println(payload);if(mqtt.connected())mqtt.publish("curupira/box-01/status",payload.c_str());
  }

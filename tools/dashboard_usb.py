@@ -192,7 +192,7 @@ def firebase_sync():
             for key in ("config","thermal","device"):
                 view.setdefault(key,{})
             cloud_view = view
-            cloud_message = "Dados do Firebase · sincronizado pela Wisdom"
+            cloud_message = "Placa local · sincronização com Firebase ativa"
         except PermissionError:
             cloud_view = None
             cloud_message = "Dados locais · envio pausado por leitura pública no Firebase"
@@ -285,7 +285,8 @@ class Dashboard(BaseHTTPRequestHandler):
                 events.sort(key=lambda e: e.get("at") or __import__("datetime").datetime.fromisoformat(e["receivedAt"]).timestamp()*1000,reverse=True)
                 body = json.dumps(dict(device=device,online=time.time()-seen<15,seen=seen,events=events[:100],config={k:config.get(k) for k in ("patient","name","limit","quantity","minimum","dailyFrequency","fixedTimes","times","capacity","lightLimit")},thermal=thermal)).encode()
             if self.path == "/api/wisdom":
-                view = dict(cloud_view) if cloud_view is not None else json.loads(body)
+                view = json.loads(body)
+                view["dailyOutcomes"] = daily_outcomes()
                 view["cloud"] = cloud_message
                 body = json.dumps(view).encode()
             mime = "application/json"

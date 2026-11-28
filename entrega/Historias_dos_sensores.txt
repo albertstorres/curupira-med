@@ -3,7 +3,7 @@ Histórias de usuário para a demonstração em sala
 Ana e Rui são personagens fictícios. Ana usa a caixa e Rui acompanha o painel.
 
 1. Gesto e proximidade — começar a retirada
-Ana aproxima a palma da caixa e a afasta. O sensor percebe a aproximação e o afastamento, e o visor mostra “Caixa aberta”. Ana tem 20 segundos para informar a tomada. Se o prazo passar, a placa sinaliza o atraso e o notebook emite um bip.
+Com a caixa apoiada, Ana passa a palma da direita para a esquerda sobre o sensor. A placa reconhece a direção, e o visor mostra “Caixa aberta”. Ana tem 20 segundos para informar a tomada. Se o prazo passar, a placa sinaliza o atraso e o notebook emite um bip.
 
 2. Botão de confirmação — informar a tomada
 Após tomar o medicamento, Ana pressiona o botão da placa. Rui encontra o nome do medicamento e o horário da confirmação no painel. O estoque diminui uma unidade. Apenas passar a mão pela caixa não dá baixa no estoque.
@@ -12,13 +12,13 @@ Após tomar o medicamento, Ana pressiona o botão da placa. Rui encontra o nome 
 Ana sente que precisa de ajuda e consegue alcançar a caixa. Com o controle inicialmente embaixo (até 20%), ela o desliza até o alto (90% ou mais) e segura por um segundo. Rui vê o SOS no painel e recebe o aviso no Telegram. Ele entra em contato com Ana para entender o que aconteceu. Manter o controle no alto gera um único pedido. Baixá-lo prepara o próximo acionamento.
 
 4. Acelerômetro — cuidar da posição da caixa
-Ao arrumar a mesa, Ana movimenta a caixa. Rui pode consultar esse movimento na linha do tempo. Depois, a caixa fica apoiada de lado, inclinada a mais de 45 graus por cinco segundos. O Telegram avisa Rui para verificar a posição da caixa. O acelerômetro acompanha a caixa; uma queda da pessoa precisa ser verificada por quem presta ajuda.
+Ao arrumar a mesa, Ana movimenta a caixa. A placa registra o movimento da caixa. Depois, a caixa fica apoiada de lado, inclinada a mais de 45 graus por cinco segundos. O Telegram avisa Rui para verificar a posição da caixa. O acelerômetro acompanha a caixa; uma queda da pessoa precisa ser verificada por quem presta ajuda.
 
 5. Luminosidade — perceber exposição à luz forte
 Pela manhã, a luz da janela chega à caixa. A leitura permanece acima do limite configurado por cinco segundos, e Rui recebe um alerta de possível exposição ao sol. Ele verifica o local e afasta a caixa da janela. Na aula, uma lanterna permite demonstrar a mesma resposta.
 
-6. Microfone — observar o ruído ambiente
-Enquanto a televisão está ligada perto da caixa, Rui consulta a amplitude do som no painel. Ele compara a leitura com a obtida em silêncio. O sistema registra a intensidade bruta do sinal; não grava conversas nem determina se Ana ouviu o lembrete.
+6. Microfone — confirmar com duas palmas
+Depois de abrir a retirada e tomar o medicamento, Ana bate duas palmas perto do microfone, separadas por cerca de meio segundo. Rui vê a confirmação por palmas na linha do tempo e a baixa de uma unidade no estoque. Ana também pode usar o botão.
 
 7. Temperatura — acompanhar o local de armazenamento
 Em uma tarde quente, Rui acompanha a temperatura perto da caixa. Quando a média ultrapassa o limite cadastrado, ele recebe um aviso e verifica o local e as condições de armazenamento indicadas para o medicamento.
